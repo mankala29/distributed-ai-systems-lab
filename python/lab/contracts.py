@@ -27,6 +27,8 @@ class InferenceRequest:
     max_output_tokens: int
     temperature: float
     deadline_ms: int
+    # When set, the engine receives these IDs instead of rendered_prompt.
+    prompt_token_ids: Optional[tuple] = None
 
 
 @dataclass(frozen=True)

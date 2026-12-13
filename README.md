@@ -6,14 +6,13 @@ Design: [IMPLEMENTATION_SPEC.md](IMPLEMENTATION_SPEC.md).
 
 | POC | Question | Status |
 |---|---|---|
-| [01](experiments/poc01_prefix_caching/README.md) | What does prefix reuse save? | Scaffold, mock only |
+| [01](experiments/poc01_prefix_caching/README.md) | What does prefix reuse save? | Experiments A–E run on vLLM-Metal |
 | [02](experiments/poc02_agent_orchestration/README.md) | What happens when agents become workloads? | Not started |
 | [03](experiments/poc03_cache_aware_routing/README.md) | Wait for the cache, or recompute? | Not started |
 | [04](experiments/poc04_tenant_isolation/README.md) | What does cache isolation cost? | Not started |
 | [05](experiments/poc05_inference_profiling/README.md) | Where is the bottleneck? | Not started |
 
-**No real inference has been run.** Every number this repo can currently produce
-comes from a mock.
+Real measurements so far are POC 01 on one Mac with a small model.
 
 ## Layout
 

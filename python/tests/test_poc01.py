@@ -7,7 +7,7 @@ from lab.bench import run, summarize, timed_infer
 from lab.contracts import InferenceRequest, Usage
 from lab.kv_memory import kv_bytes
 from lab.prefix import block_aligned, common_prefix_len
-from lab.workload import build_cases, shared_prefix, tokenize
+from lab.workload import build_cases, shared_prefix
 
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURES = ROOT / "datasets" / "fixtures"
@@ -42,13 +42,12 @@ def test_mutation_and_placement_control_the_common_prefix():
 
     def shared(case_id):
         case = cases[case_id]
-        return common_prefix_len(tokenize(case["priming"][0]["prompt"]),
-                                 tokenize(case["measured"][0]["prompt"]))
+        return common_prefix_len(case["priming"][0]["tokens"], case["measured"][0]["tokens"])
 
     assert shared("C-begin") < shared("C-middle") < shared("C-end")
     assert shared("D-guide_first") >= 1024
     assert shared("D-role_first") < 16
-    lengths = {len(tokenize(cases["C-" + n]["measured"][0]["prompt"]))
+    lengths = {len(cases["C-" + n]["measured"][0]["tokens"])
                for n in ("begin", "middle", "end")}
     assert len(lengths) == 1
 
@@ -99,3 +98,25 @@ def test_kv_memory_formula():
     assert kv_bytes(layers=2, kv_heads=4, head_dim=8, bytes_per_element=2, tokens=10) == 2560
     with pytest.raises(TypeError):
         kv_bytes(layers=2)
+
+
+def test_vllm_stream_is_parsed(monkeypatch):
+    import io
+
+    from lab import vllm_backend
+
+    lines = (b'data: {"choices":[{"text":"","finish_reason":null}]}\n\n'
+             b'data: {"choices":[{"text":"hi","finish_reason":"length"}]}\n\n'
+             b'data: {"choices":[],"usage":{"prompt_tokens":20,"completion_tokens":1,'
+             b'"prompt_tokens_details":{"cached_tokens":16}}}\n\n'
+             b'data: [DONE]\n\n')
+    monkeypatch.setattr(vllm_backend, "_post", lambda *a, **k: io.BytesIO(lines))
+    request = InferenceRequest(**json.loads((FIXTURES / "inference_request.json").read_text()))
+    items = list(vllm_backend.VllmBackend("http://unused", "m").infer(request))
+    assert items[0] == "hi"
+    assert (items[-1].prompt_tokens, items[-1].observed_cached_tokens) == (20, 16)
+    assert items[-1].predicted_cached_tokens is None
+
+    monkeypatch.setattr(vllm_backend, "_post", lambda *a, **k: io.BytesIO(lines.split(b"data: [DONE]")[0]))
+    with pytest.raises(RuntimeError):
+        list(vllm_backend.VllmBackend("http://unused", "m").infer(request))

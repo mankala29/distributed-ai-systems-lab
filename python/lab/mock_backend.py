@@ -9,7 +9,6 @@ import hashlib
 from .backend import Backend
 from .block_identity import Namespace, block_hashes
 from .contracts import SCHEMA_VERSION, Capability, CapabilityReport, Usage
-from .workload import tokenize
 
 
 class MockBackend(Backend):
@@ -22,7 +21,7 @@ class MockBackend(Backend):
         self._seen = set()
 
     def infer(self, request):
-        tokens = tokenize(request.rendered_prompt)
+        tokens = request.rendered_prompt.split()
         predicted = 0
         if self.cache_enabled:
             namespace = Namespace(request.model_id, request.model_revision, self.template_revision)

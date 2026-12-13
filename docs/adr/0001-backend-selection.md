@@ -1,6 +1,6 @@
 # ADR 0001: Inference backend selection
 
-**Status:** proposed; no engine has been tried.
+**Status:** vLLM-Metal passed a smoke test on 2026-12-13; MLX LM not tried.
 
 **Decision.** All engines sit behind `lab.backend.Backend`. Start with a mock. Try
 vLLM-Metal first; fall back to MLX LM's explicit prompt-cache API. Model candidate:

@@ -1,6 +1,7 @@
 """POC 01 benchmark CLI: run prefix cases with cache off and on, keep raw events.
 
     cd python && python3 -m lab.bench --config ../configs/local/poc01_mock.json
+    cd python && python3 -m lab.bench --config ../configs/local/poc01_vllm.json
 """
 
 import argparse
@@ -8,6 +9,7 @@ import csv
 import hashlib
 import json
 import platform
+import random
 import statistics
 import subprocess
 import time
@@ -19,7 +21,8 @@ from pathlib import Path
 from .contracts import SCHEMA_VERSION, InferenceRequest, Usage
 from .mock_backend import MockBackend
 from .prefix import common_prefix_len
-from .workload import MOCK_TOKENIZER, build_cases, tokenize
+from .vllm_backend import VllmBackend, VllmCodec
+from .workload import MockCodec, build_cases
 
 CONDITIONS = ("cache_off", "cache_on")
 
@@ -48,28 +51,33 @@ def timed_infer(backend, request, clock=time.monotonic_ns) -> dict:
     )
 
 
-def run_case(backend, case, condition, run_id, max_output_tokens) -> list:
+def run_case(backend, case, condition, run_id, max_output_tokens, codec=None,
+             model=("mock-model", "0"), repeat=0) -> list:
     if not backend.reset_cache():
         raise RuntimeError("backend cannot reset its cache; conditions would leak")
     events, history = [], []
     phases = [("warmup", p) for p in case["priming"]] + [("measured", p) for p in case["measured"]]
     for index, (phase, prompt) in enumerate(phases):
+        tokens = prompt["tokens"]
+        text, token_ids = codec.render(tokens)
+        if not backend.cache_enabled:
+            backend.reset_cache()  # before the clock starts
         request = InferenceRequest(
             schema_version=SCHEMA_VERSION,
-            request_id="%s:%s:%s:%d" % (run_id, case["case_id"], condition, index),
+            request_id="%s:%s:%s:%d:%d" % (run_id, case["case_id"], condition, repeat, index),
             tenant_id="tenant-synthetic-a",
             session_id=case["case_id"],
-            model_id="mock-model",
-            model_revision="0",
+            model_id=model[0],
+            model_revision=model[1],
             guide_id=case["guide_id"],
             guide_version=case["guide_version"],
             agent_role=prompt["agent_role"],
-            rendered_prompt=prompt["prompt"],
+            rendered_prompt=text,
+            prompt_token_ids=token_ids,
             max_output_tokens=max_output_tokens,
             temperature=0.0,
-            deadline_ms=30000,
+            deadline_ms=120000,
         )
-        tokens = tokenize(prompt["prompt"])
         reusable = max((common_prefix_len(tokens, old) for old in history), default=0)
         history.append(tokens)
         event = timed_infer(backend, request)
@@ -80,6 +88,7 @@ def run_case(backend, case, condition, run_id, max_output_tokens) -> list:
             condition=condition,
             phase=phase,
             index=index,
+            repeat=repeat,
             reusable_prefix_tokens=reusable,
         )
         events.append(event)
@@ -89,6 +98,16 @@ def run_case(backend, case, condition, run_id, max_output_tokens) -> list:
 def _median(values):
     known = [v for v in values if v is not None]
     return statistics.median(known) if known else None
+
+
+def _mean(values):
+    known = [v for v in values if v is not None]
+    return statistics.fmean(known) if known else None
+
+
+def _quartile(values, which):
+    known = [v for v in values if v is not None]
+    return statistics.quantiles(known, n=4, method="inclusive")[which] if len(known) > 1 else None
 
 
 def _total(values):
@@ -103,7 +122,7 @@ def summarize(events) -> list:
         if event["phase"] == "measured":
             groups.setdefault((event["case_id"], event["condition"]), []).append(event)
     off_outputs = {
-        (e["case_id"], e["index"]): e["output"]
+        (e["case_id"], e.get("repeat", 0), e["index"]): e["output"]
         for e in events
         if e["condition"] == "cache_off" and e["error"] is None
     }
@@ -115,9 +134,12 @@ def summarize(events) -> list:
             "requests": len(group),
             "errors": sum(e["error"] is not None for e in group),
             "output_matches_cache_off": all(
-                e["output"] == off_outputs.get((case_id, e["index"])) for e in group
+                e["output"] == off_outputs.get((case_id, e.get("repeat", 0), e["index"])) for e in group
             ),
             "median_ttft_ms": _median(e["ttft_ms"] for e in group),
+            "mean_ttft_ms": _mean(e["ttft_ms"] for e in group),
+            "p25_ttft_ms": _quartile((e["ttft_ms"] for e in group), 0),
+            "p75_ttft_ms": _quartile((e["ttft_ms"] for e in group), 2),
             "median_end_to_end_ms": _median(e["end_to_end_ms"] for e in group),
             "prompt_tokens": _total(e["prompt_tokens"] for e in group),
             "reusable_prefix_tokens": _total(e["reusable_prefix_tokens"] for e in group),
@@ -141,23 +163,48 @@ def _commit():
         return None
 
 
+def _setup(config):
+    """(backend factory, codec, (model id, revision))."""
+    if config["backend"] == "mock":
+        return (lambda cached: MockBackend(cached, config["block_size"]),
+                MockCodec(), ("mock-model", "0"))
+    if config["backend"] != "vllm-metal":
+        raise SystemExit("unknown backend: " + config["backend"])
+    url, model = config["base_url"], config["model"]
+    if not VllmBackend(url, model).health():
+        raise SystemExit("no server at %s; run: sh scripts/serve_vllm.sh" % url)
+    ref = Path.home() / ".cache/huggingface/hub" / ("models--" + model.replace("/", "--")) / "refs/main"
+    revision = ref.read_text().strip() if ref.exists() else "unknown"
+    return (lambda cached: VllmBackend(url, model, cached), VllmCodec(url, model), (model, revision))
+
+
 def run(config: dict, out_root: Path) -> Path:
-    if config["backend"] != "mock":
-        raise SystemExit("only the mock backend exists so far")
+    make_backend, codec, model = _setup(config)
+    real = config["backend"] != "mock"
+    repeats = config.get("repeats", 1)
     now = datetime.now(timezone.utc)
     run_id = "%s-%s" % (now.strftime("%Y%m%dT%H%M%SZ"), uuid.uuid4().hex[:6])
     out = out_root / run_id
     out.mkdir(parents=True)
 
-    cases = build_cases(config["seed"], tuple(config["shared_lengths"]))
+    cases = build_cases(config["seed"], tuple(config["shared_lengths"]), codec=codec)
     case_text = "".join(json.dumps(c, sort_keys=True) + "\n" for c in cases)
     (out / "prefix_cases.jsonl").write_text(case_text)
 
+    backends = {c: make_backend(c == "cache_on") for c in CONDITIONS}
+    order = random.Random(config["seed"])
     events = []
-    for condition in CONDITIONS:
-        backend = MockBackend(condition == "cache_on", config["block_size"])
+    # A real engine gets one discarded pass first, to load the model and compile kernels.
+    for repeat in range(-1 if real else 0, repeats):
         for case in cases:
-            events += run_case(backend, case, condition, run_id, config["max_output_tokens"])
+            # Pair the two conditions and alternate which goes first.
+            for condition in order.sample(CONDITIONS, len(CONDITIONS)):
+                done = run_case(backends[condition], case, condition, run_id,
+                                config["max_output_tokens"], codec, model, repeat)
+                if repeat < 0:
+                    done = [dict(e, phase="warmup") for e in done]
+                events += done
+        print("pass %d/%d done" % (repeat + 1, repeats), flush=True)
     (out / "events.jsonl").write_text("".join(json.dumps(e) + "\n" for e in events))
 
     rows = summarize(events)
@@ -166,26 +213,30 @@ def run(config: dict, out_root: Path) -> Path:
         writer.writeheader()
         writer.writerows(rows)
 
-    report = asdict(MockBackend().capabilities())
+    report = asdict(backends["cache_on"].capabilities())
     (out / "capabilities.json").write_text(json.dumps(report, indent=2) + "\n")
     manifest = {
         "schema_version": SCHEMA_VERSION,
         "run_id": run_id,
         "utc_time": now.isoformat(),
-        "mode": "mock",
-        "engine": "mock",
-        "engine_version": None,
+        "mode": "metal" if real else "mock",
+        "engine": config["backend"],
+        "engine_version": report["engine_version"],
         "commit": _commit(),
-        "model": None,
-        "tokenizer": MOCK_TOKENIZER,
+        "model": {"id": model[0], "revision": model[1]},
+        "tokenizer": codec.name,
+        "chat_template": None,
         "hardware_os": platform.platform(),
         "python": platform.python_version(),
         "quantization": None,
         "cache_dtype": None,
         "config": config,
-        "warmup_method": "cache reset per case and condition, then the case's priming requests",
+        "warmup_method": ("one discarded pass; " if real else "") +
+                         "cache reset per case and condition, then the case's priming requests",
+        "cache_off_method": "cache reset before every request; caching stays configured",
         "input_sha256": hashlib.sha256(case_text.encode()).hexdigest(),
-        "metrics_available": ["client_ttft_ms", "end_to_end_ms", "predicted_cached_tokens"],
+        "metrics_available": ["client_ttft_ms", "end_to_end_ms",
+                              "observed_cached_tokens" if real else "predicted_cached_tokens"],
         "errors": sum(e["error"] is not None for e in events),
         "skips": [],
     }
