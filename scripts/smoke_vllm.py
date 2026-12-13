@@ -18,7 +18,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "python"))
 
-from lab.workload import shared_prefix, trip_context  # noqa: E402
+from lab.workload import shared_prefix, trip_text  # noqa: E402
 
 
 def post(url, body=None):
@@ -70,12 +70,12 @@ def main():
     args = parser.parse_args()
 
     guide = shared_prefix("japan", args.guide_words, seed=11)
-    first, second = (" ".join(guide + trip_context(t, 11)) for t in (1, 2))
+    first, second = (" ".join(guide) + trip_text(t, 11) for t in (1, 2))
 
     def send(prompt):
         return complete(args.base_url, args.model, prompt, args.max_tokens)
 
-    send(" ".join(trip_context(99, 11)))  # warm the model with an unrelated prompt
+    send(trip_text(99, 11))  # warm the model with an unrelated prompt
     events = []
     for repeat in range(args.repeats):
         reset(args.base_url)

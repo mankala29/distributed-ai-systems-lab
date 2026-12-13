@@ -34,6 +34,8 @@ takes 0.45 seconds; remembering it takes 0.03 to 0.04 seconds.](images/story.png
 
 ## The experiment
 
+Which tools did what, every run, and what was monitored: [`how-it-runs.md`](how-it-runs.md).
+
 **Research question.** How much prefill work and TTFT does reusing an exact prefix
 save, and how does that depend on prefix length, reuse frequency and capacity?
 
