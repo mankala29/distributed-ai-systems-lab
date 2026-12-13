@@ -7,7 +7,7 @@
 
 ## 1. Project objective
 
-Build a small but extensible, Rust-first inference infrastructure lab that investigates the trade-offs between computational reuse, workload scheduling, resource contention, and tenant isolation for agentic workloads. Use a single synthetic travel-planning workload throughout the five POCs. The product is the infrastructure and its experimental evidence, not a travel chatbot.
+Build a small but extensible, Python inference infrastructure lab that investigates the trade-offs between computational reuse, workload scheduling, resource contention, and tenant isolation for agentic workloads. Use a single synthetic travel-planning workload throughout the five POCs. The product is the infrastructure and its experimental evidence, not a travel chatbot.
 
 Central question: **When is it cheaper to recompute a shared context than to wait for an overloaded worker that already has its KV cache, and how does that decision change under memory and isolation constraints?**
 
@@ -23,7 +23,7 @@ The five POCs remain one project, one synthetic travel workload and one article 
 
 - Personal hardware, public models, entirely synthetic data, independent code. Do not import employer code, data, credentials, internal designs, or benchmarks.
 - Local-first; do not provision paid infrastructure or call paid model APIs without approval. Do not install system packages or download model weights without telling the user the command and likely disk/memory impact.
-- Rust owns the orchestration, gateway, simulation, and policy logic. Python owns model-engine adapters and benchmark/analysis utilities. Do not reimplement a transformer or GPU allocator in Rust.
+- Python owns the orchestration, gateway, simulation, policy logic, model-engine adapters and benchmark/analysis utilities (changed from Rust on 2026-12-13, see `docs/adr/0003-python-only.md`). Do not reimplement a transformer or GPU allocator.
 - No LangChain, CrewAI, Kubernetes, vector database, or mandatory external services in the initial scope. No frontend is required.
 - Do not pretend simulated cache hits or process-level memory are measurements of real GPU cache behavior. Do not imply native NVIDIA CUDA support on Apple Silicon.
 
@@ -36,7 +36,7 @@ Documentation baseline: Dynamo **v1.7.1** is a candidate reference release, not 
 | POC | Upstream technology and concept | Concrete deliverable on the Mac | Extension requiring suitable NVIDIA hardware |
 |---|---|---|---|
 | 01 | vLLM prefix caching; Dynamo KV router and native engine KV offload | Real local cache benchmark; prefix/block identity explanation; optional DynoSim smoke | Native GPU KV events and host/disk offload |
-| 02 | Dynamo agent-aware serving/tracing; AIPerf | Rust agent harness; request/dependency trace and replay exporter | Live Dynamo frontend trace and AIPerf replay |
+| 02 | Dynamo agent-aware serving/tracing; AIPerf | Python agent harness; request/dependency trace and replay exporter | Live Dynamo frontend trace and AIPerf replay |
 | 03 | Dynamo KV router, DynoSim/AISimulate, NIXL | Independent policy simulator plus actual upstream offline comparison if build succeeds | Physical multi-worker routing; prefill/decode separation and KV transfers |
 | 04 | Dynamo cache-salt-aware routing and vLLM cache salts | Namespace-aware policy tests and real isolation tests where supported | Salt-aware router/backend integration tests |
 | 05 | AIPerf, TensorRT-LLM, CUDA, Nsight | Cross-check latency harness with AIPerf if compatible; profile Metal | Native inference benchmarks and GPU kernel/roofline profiling |
@@ -62,7 +62,7 @@ Rules:
 - Each POC's `source-study.md` has at least one entry per repository that is relevant to that POC's code path; mark a repository "not applicable to this POC" explicitly rather than omitting it.
 - Pin the release/tag/commit studied. Cite file or module paths. Never assert a code path from a blog or from memory.
 - Studying source is separate from running it: reading TensorRT-LLM or NIXL on the Mac does not imply either can be built or executed here. Execution claims still require `CapabilityReport` evidence.
-- Each study ends with what we adopt, what we deliberately simplify in our own Rust or Python code, and open questions to resolve before the POC is accepted.
+- Each study ends with what we adopt, what we deliberately simplify in our own Python code, and open questions to resolve before the POC is accepted.
 - Track upstream licenses and attribution if any code is adapted. Study notes are our own explanations, not copied source.
 
 ### Architecture
@@ -70,10 +70,10 @@ Rules:
 ```text
 Seeded workload generator / benchmark client (Python)
                     |
-             Rust HTTP gateway
+             Python HTTP gateway
           identity + admission control
                     |
-             Rust orchestrator
+             Python orchestrator
         +-----------+-----------+
         |                       |
   Itinerary agent          Budget agent
@@ -82,7 +82,7 @@ Seeded workload generator / benchmark client (Python)
                     |
        Context builder + tool adapters
                     |
-          Rust routing / policy layer
+          Python routing / policy layer
                     |
         Inference backend interface
         +-----------+------------+
@@ -95,13 +95,12 @@ Seeded workload generator / benchmark client (Python)
       SQLite state + JSONL events + metrics
 ```
 
-- Rust: stable toolchain, Cargo workspace, Tokio, Axum, Serde, reqwest, tracing, SQLite via sqlx or rusqlite (choose one and document), clap for simulator CLI. Prefer simple abstractions, dependency locking, explicit errors.
-- Python: pinned environment (uv or equivalent), MLX LM, tokenizer compatible with the chosen model, pytest, pandas/matplotlib as needed. Use a small HTTP adapter only if required. Native inference runs on macOS, not inside a Linux Docker container expecting Metal access.
+- Python: pinned environment (uv or equivalent), MLX LM, tokenizer compatible with the chosen model, pytest, pandas/matplotlib as needed. asyncio for concurrency, an ASGI framework such as FastAPI for HTTP, stdlib sqlite3, logging/tracing with request IDs. Prefer simple abstractions, dependency locking, explicit errors. Use a small HTTP adapter only if required. Native inference runs on macOS, not inside a Linux Docker container expecting Metal access.
 - First model candidate: `Qwen/Qwen3-4B-MLX-4bit`. Verify checkpoint, chat template, tool/structured output support and memory fit. Fall back to a supported dense 1–2B quantized model if memory is tight. Model selection is provisional, not a claim about intelligence.
 - First real server: test vLLM-Metal's supported model matrix, macOS requirement, streaming API, prefix caching toggles and metrics. If not supported/reliable on this machine, use MLX LM's explicit prompt-cache API as a controlled fallback. These are different mechanisms: do not report MLX explicit reuse as automatic server-side cross-request caching. Keep engine selection configurable.
 - Start with one physical worker, max context approximately 2K tokens, max output 64, concurrency 1, then 2 and 4 if memory allows; expand to 4K/8K context and 128 output only after smoke testing. Leave headroom for macOS and stop on sustained memory pressure, swap growth, or instability. Log skipped cells.
 - Backend abstraction: `infer(request) -> token stream + final usage`, `health()`, `capabilities()`, optional `metrics()` and cache reset. Capability fields must be verified, not inferred from a successful HTTP response. Return unsupported explicitly for missing capabilities. Model/provider adapters for remote frontier models are optional later; no need for them for POC 1.
-- Upstream tools are adapters, not hard dependencies of the Rust workspace. Use separate virtual environments for MLX/Metal, AIPerf, and Dynamo/AISimulate to avoid incompatible packages. Record install logs and resource use. Never install an NVIDIA GPU runtime on the Mac as a prerequisite for local POC 01.
+- Upstream tools are adapters, not hard dependencies of the lab package. Use separate virtual environments for MLX/Metal, AIPerf, and Dynamo/AISimulate to avoid incompatible packages. Record install logs and resource use. Never install an NVIDIA GPU runtime on the Mac as a prerequisite for local POC 01.
 - Use a single canonical trace format internally and versioned converters to upstream formats. Keep raw tool output alongside normalized metrics; conversion must not erase arrivals, dependency edges, block identity, errors or unknown values.
 - Local gateway binds to loopback. Persist state in SQLite, experiment events in JSONL, raw metrics in CSV/Parquet optionally, run manifests in JSON. Grafana/Prometheus optional after the raw metrics path works.
 
@@ -137,7 +136,7 @@ For prefix tests, render prompts as `[common instruction + guide][role instructi
 **Implementation:**
 1. Add deterministic guide and prompt generator with token-length controls and hashes. Inspect actual token IDs.
 2. Implement Python mock and real inference adapters. For vLLM-Metal, probe explicit caching on/off and engine metrics. If using MLX LM, use independent/copy-safe prompt-cache state, and test reuse vs fresh computation without conflating disk cache loading with warm in-memory reuse.
-3. Implement streaming benchmark, explicit warm-up/cache lifecycle, per-request usage and timing, and output correctness checks. The benchmark can call the engine directly to establish a lower-overhead baseline before Rust gateway integration.
+3. Implement streaming benchmark, explicit warm-up/cache lifecycle, per-request usage and timing, and output correctness checks. The benchmark can call the engine directly to establish a lower-overhead baseline before gateway integration.
 4. Export raw events and aggregate metrics; plot TTFT against shared-prefix length and reuse frequency.
 
 | Experiment | Controlled comparison |
@@ -154,7 +153,7 @@ For prefix tests, render prompts as `[common instruction + guide][role instructi
 
 - Read vLLM's prefix caching design and Dynamo's router design. Trace how token-block identity, worker cache events and overlap estimates are different from storing tensors. Explain why routing metadata is not the engine allocator, and distinguish request-local decode caching, cross-request prefix reuse, and offloading.
 - Compute analytical KV memory for a conventional dense decoder-only attention model: `2 * layers * kv_heads * head_dim * bytes_per_element * tokens` per sequence before sharing/overheads. Obtain architecture fields from the selected model configuration; do not infer KV dtype from 4-bit weight quantization. Report assumptions (GQA, sliding window, padding and allocator metadata affect the estimate). Compare estimated scaling with real counters only when available.
-- Produce a small Rust block-identity unit-test fixture as the shared foundation for POC 03 (not a replacement for vLLM hashing); verify that a changed block invalidates later chained blocks and that incompatible model/template namespaces never match.
+- Produce a small Python block-identity unit-test fixture as the shared foundation for POC 03 (not a replacement for vLLM hashing); verify that a changed block invalidates later chained blocks and that incompatible model/template namespaces never match.
 - Optional upstream smoke: inspect DynoSim/AISimulate release instructions and run one small offline synthetic configuration if it installs within local resource limits. Record `prediction.json` and exact target hardware/timing model; do not treat the output as a measurement of Metal inference. See POC 03 for full comparison. No need to block the local cache experiment on this smoke test.
 - KVBM is historical reading only; study native offload at the documentation level now. Physical GPU-to-host/disk offload evaluation is deferred; a simulated offload is not a measured transfer.
 
@@ -171,8 +170,8 @@ For prefix tests, render prompts as `[common instruction + guide][role instructi
 **Hypothesis:** Parallelizing independent agent steps improves latency under light load but can increase queuing or failure rates when shared inference capacity is saturated. Checkpoints reduce duplicate work after failures.
 
 **Implementation:**
-- Rust Axum gateway: `POST /v1/workflows`, `GET /v1/workflows/{id}`, `GET /health`, optional `/metrics`. Use typed contracts, local fixture identity and workflow ownership checks. Inference engine remains behind the backend adapter.
-- Tokio orchestrator with bounded semaphore, deadline/cancellation, explicit stage transitions, limited tool-call loop, tool allowlist, timeouts and retry policy. Two agent definitions and two deterministic read-only fixture tools. Validate model tool arguments; if model emits invalid output, bounded repair/retry then record failure (not silent success).
+- Python HTTP gateway: `POST /v1/workflows`, `GET /v1/workflows/{id}`, `GET /health`, optional `/metrics`. Use typed contracts, local fixture identity and workflow ownership checks. Inference engine remains behind the backend adapter.
+- asyncio orchestrator with bounded semaphore, deadline/cancellation, explicit stage transitions, limited tool-call loop, tool allowlist, timeouts and retry policy. Two agent definitions and two deterministic read-only fixture tools. Validate model tool arguments; if model emits invalid output, bounded repair/retry then record failure (not silent success).
 - SQLite checkpoints with transactional step status and unique idempotency keys. Demonstrate at-least-once execution with deduplicated effects; do not promise exactly-once external execution.
 - Combine itinerary and budget outputs via validated schemas; deterministic checks for budget arithmetic, valid fixture IDs, day counts and consistency. Record model failures separately from infrastructure failures.
 
@@ -188,7 +187,7 @@ For prefix tests, render prompts as `[common instruction + guide][role instructi
 
 **NVIDIA study and concrete additions [N6, N7, N8]:**
 
-Dynamo is an inference-serving runtime, not our itinerary/budget agent orchestrator. Keep the prompts, skills, tool calls, checkpointing and business validation in Rust. Study Dynamo's session/parent-session metadata and serving traces to understand what a scheduler can infer from an agent workload.
+Dynamo is an inference-serving runtime, not our itinerary/budget agent orchestrator. Keep the prompts, skills, tool calls, checkpointing and business validation in Python. Study Dynamo's session/parent-session metadata and serving traces to understand what a scheduler can infer from an agent workload.
 
 - Add stable workflow/session IDs, request IDs, causal dependency edges and tool timing to spans. Separate model time from tool time and queue time. Use the same frozen workflow fixtures in sequential and parallel tests.
 - Export canonical trace records with actual arrival offsets and parent-child relationships. Build a small conversion/round-trip test into the pinned Dynamo or agentic Mooncake trace format only after reading its schema. If the chosen format cannot encode a dependency, mark it lossy and do not use it for causal replay comparisons.
@@ -209,7 +208,7 @@ Dynamo is an inference-serving runtime, not our itinerary/budget agent orchestra
 **Hypothesis:** Maximizing cache reuse alone can worsen P95/P99 latency under skew or bursts. A policy trading off queue delay, uncached prefill and memory pressure may improve tail latency in some workload regimes but not all.
 
 **Implementation:**
-- Inspect the existing KV Cache Routing Lab if available; preserve its original code/results and reproduce it before porting or extending. Earlier results are historical simulation observations, not verified measurements for this repo. If unavailable, implement a clean Rust discrete-event simulator with deterministic simulated time, finite per-worker block cache, LRU-like eviction of inactive blocks, request arrivals, queueing and failure events. Never evict blocks required by active requests.
+- Inspect the existing KV Cache Routing Lab if available; preserve its original code/results and reproduce it before porting or extending. Earlier results are historical simulation observations, not verified measurements for this repo. If unavailable, implement a clean Python discrete-event simulator with deterministic simulated time, finite per-worker block cache, LRU-like eviction of inactive blocks, request arrivals, queueing and failure events. Never evict blocks required by active requests.
 - Implement policy trait and baselines: round robin, least queued, session sticky, longest authorized cached prefix, combined cost-aware. Define deterministic tie-breaking. Namespace-aware cache keys include model identity and chained token-block hashes; simulated keys are not actual engine keys.
 - Candidate policy: choose eligible worker with smallest `estimated_wait_ms + estimated_uncached_prefill_ms + estimated_decode_ms + memory_pressure_penalty_ms`. Calibrate coefficients using separate POC 01 trials; do not tune on the final comparison workload. Exclude unhealthy/incompatible workers and enforce cache namespace rules. Report estimation error. Router is not replacing vLLM's continuous batching scheduler.
 - Add worker registry and optional real HTTP routing. Use actual engine events/counters only if exposed; otherwise label routing based on predicted cache state. Do not claim simulated workers on a single Mac are independent GPUs.
@@ -227,7 +226,7 @@ Dynamo is an inference-serving runtime, not our itinerary/budget agent orchestra
 
 ### Upstream comparison: DynoSim and Dynamo KV Router [N3–N5, N9]
 
-This is a required research milestone, not a name-drop. Compare our transparent Rust simulator with the upstream offline simulation if the tool runs on a supported local environment. If it cannot be run, deliver the documented build blocker and defer the numerical comparison rather than claim parity.
+This is a required research milestone, not a name-drop. Compare our transparent Python simulator with the upstream offline simulation if the tool runs on a supported local environment. If it cannot be run, deliver the documented build blocker and defer the numerical comparison rather than claim parity.
 
 1. Inspect the pinned Dynamo source and router design; identify the worker/cache event index, prefix overlap, active decode load and routing cost calculation. Record exact files and commits in `source-study.md`. Explain how this differs from our simplified queue/cost model.
 2. Build the upstream environment separately. NVIDIA demonstrated CPU-based offline Rust replay on an Apple M4; that is evidence of feasibility, not verification of the current release on this 16 GB M2 Pro. Start with small workloads and fixed or documented timing configuration; avoid huge trace downloads or system modifications without approval.
@@ -292,7 +291,7 @@ This is a required research milestone, not a name-drop. Compare our transparent 
 **Hypothesis:** The dominant bottleneck changes with prompt length, output length, concurrency, cache pressure and routing. No single policy is optimal across all regimes.
 
 **Implementation:**
-- Consolidate Python harness to replay workload traces against real or simulated endpoints. Collect Rust tracing spans, engine metrics when exposed, client streaming timing, and process/system memory snapshots. Correlate request IDs across layers. Optional Prometheus/Grafana dashboards only after measurement integrity is established.
+- Consolidate Python harness to replay workload traces against real or simulated endpoints. Collect tracing spans, engine metrics when exposed, client streaming timing, and process/system memory snapshots. Correlate request IDs across layers. Optional Prometheus/Grafana dashboards only after measurement integrity is established.
 - Local Metal: record actual supported engine timing, memory counters and OS memory pressure; optional Apple Instruments/Metal System Trace if available. Do not label RSS as GPU memory or infer kernel bottlenecks from client latency alone.
 - Future CUDA: use rented or otherwise approved NVIDIA hardware, native Linux vLLM, record GPU type/count and driver/CUDA/model/precision versions. Run the same logical workload and baselines with hardware-specific manifests; not a controlled hardware comparison if other variables differ. Use Nsight Systems for timelines and Nsight Compute for selected CUDA kernels and roofline analysis where counters are available. Run profiler experiments separately from clean latency benchmarks. Optional extension: compare a simple baseline CUDA reduction/attention-related kernel with an optimized variant, verify numerical correctness, and profile both. Do not imply that a toy kernel optimization speeds up vLLM unless integrated and measured.
 
@@ -345,17 +344,10 @@ This is a required research milestone, not a name-drop. Compare our transparent 
 distributed-ai-systems-lab/
 ├── README.md
 ├── IMPLEMENTATION_SPEC.md
-├── Cargo.toml
-├── Cargo.lock
-├── crates/
-│   ├── contracts/       # requests, results, capabilities
-│   ├── gateway/         # HTTP, auth, admission
-│   ├── orchestrator/    # DAG/state/checkpoints
-│   ├── router/          # policy trait and implementations
-│   └── simulator/       # discrete-event engine
 ├── python/
 │   ├── pyproject.toml
-│   ├── lab/             # workload, engine adapters, benchmarks, analysis
+│   ├── lab/             # contracts, workload, engine adapters, benchmarks, analysis,
+│   │                    # gateway, orchestrator, router, simulator (as POCs need them)
 │   └── tests/
 ├── datasets/           # synthetic guides, travelers and fixture tools
 ├── configs/            # local/simulation/optional CUDA profiles
@@ -398,11 +390,11 @@ For each article produce a short source-grounded explanation, a distributed data
 Start with the repository scaffold and POC 01 only. Do not implement five POCs in one pass. Inspect any existing repo and routing lab first, preserve user changes and do not overwrite without permission. Write ADRs for backend selection and measurement definitions. Keep scope small, code reviewable and explained for a systems engineer learning inference internals.
 
 **Initial milestone (deliver first):**
-1. Print a short implementation plan and inspect OS version, available memory/disk, Rust and Python versions. Report exact prerequisites and engine/model compatibility; no unapproved installs or large downloads. vLLM-Metal documentation currently requires macOS 15+ [V2]; verify the user's actual OS, supported checkpoint and version. Check the release's installation method; do not assume `pip install vllm-metal` works. Pin toolchain/model revisions after successful smoke tests. Create a capability and upstream version register, noting KVBM removal and the modern DynoSim CLI. Do not make upstream installation a prerequisite for local POC 01.
+1. Print a short implementation plan and inspect OS version, available memory/disk, Python version. Report exact prerequisites and engine/model compatibility; no unapproved installs or large downloads. vLLM-Metal documentation currently requires macOS 15+ [V2]; verify the user's actual OS, supported checkpoint and version. Check the release's installation method; do not assume `pip install vllm-metal` works. Pin toolchain/model revisions after successful smoke tests. Create a capability and upstream version register, noting KVBM removal and the modern DynoSim CLI. Do not make upstream installation a prerequisite for local POC 01.
 2. Create the repo structure, README, five POC READMEs, versioned contracts, seeded synthetic guide/workload generator, minimal backend interface, and mock streaming backend.
 3. Implement POC 01 benchmark CLI with manifest, raw event output, summary CSV, and unit tests for prefix matching, metrics and deterministic workload generation. Prefer actual tokenizer when weights/tokenizer available; use mock token IDs only in clearly labeled tests.
 4. Provide native macOS setup instructions for a small verified model, one real smoke test, and cache capability checks. Then implement/run the minimal real cache experiment if prerequisites and user permission exist. Report exact commands/results; otherwise show the blocker and runnable instructions.
-5. Create the first source-study note covering the required upstream repositories (see "Required upstream source study"; vLLM-Metal and Dynamo are central to POC 01) with precise upstream references and an explanation of cache allocation vs index/routing. Add the small DynoSim feasibility task as optional and time-box it; report its real outcome separately. Run available tests (`cargo fmt --check`, `cargo clippy`, `cargo test`, Python pytest) and provide changed files, actual test outcomes, next commands and open decisions. Do not claim a test passed unless it ran. Stop after the first milestone for review, not after generating an entire untested platform.
+5. Create the first source-study note covering the required upstream repositories (see "Required upstream source study"; vLLM-Metal and Dynamo are central to POC 01) with precise upstream references and an explanation of cache allocation vs index/routing. Add the small DynoSim feasibility task as optional and time-box it; report its real outcome separately. Run available tests (Python pytest) and provide changed files, actual test outcomes, next commands and open decisions. Do not claim a test passed unless it ran. Stop after the first milestone for review, not after generating an entire untested platform.
 
 Subsequent milestones: POC 02 -> POC 03 (reuse historical lab) -> POC 04 -> POC 05, with a review and reproducible evidence gate at each step. If a capability or hardware requirement is missing, keep the interface and explicitly mark the experiment blocked rather than silently simulating a claimed real measurement.
 
@@ -435,7 +427,7 @@ These documents were reviewed for the v0.2 technology direction. Versioned docum
 | Review area | Decision or status |
 |---|---|
 | Research scope | Five original POCs retained. Central scheduler trade-off remains the research focus; NVIDIA is upstream comparison, not a sixth POC. |
-| Local stack | Rust-first architecture retained; Metal model and backend are provisional. Actual macOS version, free RAM/disk, supported cache metrics, and model memory fit untested. |
+| Local stack | Python-only since 2026-12-13; Metal model and backend are provisional. Actual macOS version, free RAM/disk, supported cache metrics, and model memory fit untested. |
 | NVIDIA compatibility | KVBM removed from dependency plan; DynoSim current CLI and trace format updated. AIPerf and DynoSim installation on this exact Mac not verified. |
 | Historical lab | Original routing code/results not present in this document review; reproduce from original repo if available, otherwise build clean baseline. Do not reuse unverified reported percentages as facts. |
 | Research validity | Separate mock, simulation, Metal, CUDA; calibrate then freeze policies; distinguish token reuse from inferred overlap; match workload and count failures. |
@@ -447,4 +439,4 @@ These documents were reviewed for the v0.2 technology direction. Versioned docum
 
 ### Claude kickoff prompt
 
-Read this entire specification and inspect the existing repository, if any. Treat v0.2 as the current design, preserving user changes and v0.1 history. Start with POC 01 only: preflight, a small scaffold, shared contracts, synthetic workload, local inference capability probe, cache experiment, tests and source-study. Verify the current upstream release and document exact versions; KVBM is historical, and DynoSim offline replay is an optional initial smoke check, not a prerequisite for real local inference. Keep Rust responsible for infrastructure and Python for model adapters and benchmark tooling. Explain code as you go, in terms of distributed data engineering and where the analogy breaks. Do not install large dependencies, download model weights, use paid services, publish content or provision GPUs without permission. Do not manufacture measurements, test success, supported features, or native NVIDIA execution. Stop after the first milestone with actual artifacts, test output, blockers and a small next-step recommendation. Subsequent POCs must consume the previous evidence, not be generated all at once.
+Read this entire specification and inspect the existing repository, if any. Treat v0.2 as the current design, preserving user changes and v0.1 history. Start with POC 01 only: preflight, a small scaffold, shared contracts, synthetic workload, local inference capability probe, cache experiment, tests and source-study. Verify the current upstream release and document exact versions; KVBM is historical, and DynoSim offline replay is an optional initial smoke check, not a prerequisite for real local inference. Write infrastructure, model adapters and benchmark tooling in Python. Explain code as you go, in terms of distributed data engineering and where the analogy breaks. Do not install large dependencies, download model weights, use paid services, publish content or provision GPUs without permission. Do not manufacture measurements, test success, supported features, or native NVIDIA execution. Stop after the first milestone with actual artifacts, test output, blockers and a small next-step recommendation. Subsequent POCs must consume the previous evidence, not be generated all at once.

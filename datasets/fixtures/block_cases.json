@@ -1,0 +1,9 @@
+{
+  "block_size": 4,
+  "cases": [
+    {"name": "identical", "a": [1,2,3,4,5,6,7,8], "b": [1,2,3,4,5,6,7,8], "common_tokens": 8, "block_aligned_tokens": 8},
+    {"name": "change_in_first_block", "a": [1,2,3,4,5,6,7,8], "b": [9,2,3,4,5,6,7,8], "common_tokens": 0, "block_aligned_tokens": 0},
+    {"name": "change_in_second_block", "a": [1,2,3,4,5,6,7,8], "b": [1,2,3,4,5,9,7,8], "common_tokens": 5, "block_aligned_tokens": 4},
+    {"name": "partial_tail_block", "a": [1,2,3,4,5,6], "b": [1,2,3,4,5,6], "common_tokens": 6, "block_aligned_tokens": 4}
+  ]
+}

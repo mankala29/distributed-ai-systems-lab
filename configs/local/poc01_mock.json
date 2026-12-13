@@ -1,0 +1,7 @@
+{
+  "backend": "mock",
+  "seed": 11,
+  "shared_lengths": [512, 1024, 2048],
+  "block_size": 16,
+  "max_output_tokens": 64
+}

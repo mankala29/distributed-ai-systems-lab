@@ -1,0 +1,9 @@
+__pycache__/
+.pytest_cache/
+.venv*/
+.DS_Store
+.env
+
+# Raw runs stay local; publish selected small samples deliberately with git add -f.
+results/*
+!results/.gitkeep

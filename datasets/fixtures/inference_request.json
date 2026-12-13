@@ -1,0 +1,15 @@
+{
+  "schema_version": "0.1",
+  "request_id": "req-0001",
+  "tenant_id": "tenant-synthetic-a",
+  "session_id": "session-0001",
+  "model_id": "mock-model",
+  "model_revision": "0",
+  "guide_id": "japan",
+  "guide_version": "1",
+  "agent_role": "itinerary",
+  "rendered_prompt": "guide text role text trip text",
+  "max_output_tokens": 64,
+  "temperature": 0.0,
+  "deadline_ms": 30000
+}
