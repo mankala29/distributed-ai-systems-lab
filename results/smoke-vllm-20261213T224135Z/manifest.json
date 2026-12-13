@@ -1,0 +1,12 @@
+{
+  "mode": "metal",
+  "engine": "vllm-metal",
+  "args": {
+    "base_url": "http://127.0.0.1:8765",
+    "model": "mlx-community/Qwen3-0.6B-4bit",
+    "guide_words": 1024,
+    "repeats": 5,
+    "max_tokens": 16
+  },
+  "kind": "smoke"
+}

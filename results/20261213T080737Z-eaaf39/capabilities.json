@@ -1,0 +1,27 @@
+{
+  "schema_version": "0.1",
+  "engine": "mock",
+  "engine_version": null,
+  "capabilities": {
+    "streaming": {
+      "status": "verified",
+      "evidence": "in-process mock; says nothing about a real engine",
+      "test_command": null
+    },
+    "prefix_cache_control": {
+      "status": "verified",
+      "evidence": "in-process mock; says nothing about a real engine",
+      "test_command": null
+    },
+    "cache_metrics": {
+      "status": "unsupported",
+      "evidence": "predictions only",
+      "test_command": null
+    },
+    "salt_enforcement": {
+      "status": "unsupported",
+      "evidence": null,
+      "test_command": null
+    }
+  }
+}

@@ -1,0 +1,43 @@
+{
+  "schema_version": "0.1",
+  "run_id": "20261213T090106Z-992af2",
+  "utc_time": "2026-12-13T09:01:06.525864+00:00",
+  "mode": "metal",
+  "engine": "vllm-metal",
+  "engine_version": "0.35.0",
+  "commit": "d58da8f2575194d645ed1e6bac73002324cb34d0-dirty",
+  "model": {
+    "id": "mlx-community/Qwen3-0.6B-4bit",
+    "revision": "73e3e38d981303bc594367cd910ea6eb48349da8"
+  },
+  "tokenizer": "vllm:mlx-community/Qwen3-0.6B-4bit",
+  "chat_template": null,
+  "hardware_os": "macOS-15.6.1-arm64-arm-64bit",
+  "python": "3.9.6",
+  "quantization": null,
+  "cache_dtype": null,
+  "config": {
+    "backend": "vllm-metal",
+    "base_url": "http://127.0.0.1:8765",
+    "model": "mlx-community/Qwen3-0.6B-4bit",
+    "seed": 11,
+    "shared_lengths": [
+      512,
+      1024,
+      2048
+    ],
+    "block_size": 16,
+    "max_output_tokens": 16,
+    "repeats": 10
+  },
+  "warmup_method": "one discarded pass; cache reset per case and condition, then the case's priming requests",
+  "cache_off_method": "cache reset before every request; caching stays configured",
+  "input_sha256": "da98ba4e7c8f35c41f4ceba5e00551e3680e8dfcef5b7bf28e631e6f46acd052",
+  "metrics_available": [
+    "client_ttft_ms",
+    "end_to_end_ms",
+    "observed_cached_tokens"
+  ],
+  "errors": 0,
+  "skips": []
+}

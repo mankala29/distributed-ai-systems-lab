@@ -1,0 +1,32 @@
+{
+  "schema_version": "0.1",
+  "engine": "vllm-metal",
+  "engine_version": "0.35.0",
+  "capabilities": {
+    "streaming": {
+      "status": "verified",
+      "evidence": "observed by scripts/smoke_vllm.py on 2026-12-13",
+      "test_command": "python3 scripts/smoke_vllm.py"
+    },
+    "cache_metrics": {
+      "status": "verified",
+      "evidence": "observed by scripts/smoke_vllm.py on 2026-12-13",
+      "test_command": "python3 scripts/smoke_vllm.py"
+    },
+    "prefix_cache_control": {
+      "status": "verified",
+      "evidence": "reset only; observed by scripts/smoke_vllm.py on 2026-12-13",
+      "test_command": "python3 scripts/smoke_vllm.py"
+    },
+    "salt_enforcement": {
+      "status": "unknown",
+      "evidence": null,
+      "test_command": null
+    },
+    "kv_events": {
+      "status": "unknown",
+      "evidence": null,
+      "test_command": null
+    }
+  }
+}

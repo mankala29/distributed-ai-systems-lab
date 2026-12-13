@@ -1,0 +1,35 @@
+{
+  "schema_version": "0.1",
+  "run_id": "20261213T070657Z-b8217e",
+  "utc_time": "2026-12-13T07:06:57.673976+00:00",
+  "mode": "mock",
+  "engine": "mock",
+  "engine_version": null,
+  "commit": "b3b4e3eaae102802d839990eccde2c7fea1950b0-dirty",
+  "model": null,
+  "tokenizer": "mock_whitespace_v1",
+  "hardware_os": "macOS-15.6.1-arm64-arm-64bit",
+  "python": "3.9.6",
+  "quantization": null,
+  "cache_dtype": null,
+  "config": {
+    "backend": "mock",
+    "seed": 11,
+    "shared_lengths": [
+      512,
+      1024,
+      2048
+    ],
+    "block_size": 16,
+    "max_output_tokens": 64
+  },
+  "warmup_method": "cache reset per case and condition, then the case's priming requests",
+  "input_sha256": "7a88421680ee5933ce5d92d8287f116b2f1a00e99e6a5d41c83313ae6f9ede08",
+  "metrics_available": [
+    "client_ttft_ms",
+    "end_to_end_ms",
+    "predicted_cached_tokens"
+  ],
+  "errors": 0,
+  "skips": []
+}

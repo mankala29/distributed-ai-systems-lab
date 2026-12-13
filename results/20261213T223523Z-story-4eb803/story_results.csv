@@ -1,0 +1,6 @@
+moment,label,runs,median_ttft_ms,median_cached_tokens
+first,1. Itinerary agent asks first,5,446.874458,0
+again,2. Budget agent asks right after,5,44.990125,1024
+forgotten,3. After lots of other trips (nobody asked about Japan) Itinerary agent asks,5,447.224917,0
+back,4. Budget agent asks right after,5,44.682291,1024
+kept,5. After lots more other trips (Japan planners kept asking) Itinerary agent asks,5,34.323375,1040
