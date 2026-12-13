@@ -1,0 +1,13 @@
+{
+  "backend": "vllm-metal",
+  "base_url": "http://127.0.0.1:8765",
+  "model": "mlx-community/Qwen3-0.6B-4bit",
+  "seed": 11,
+  "target_tokens": 1024,
+  "filler_tokens": 512,
+  "fillers": [0, 2, 4, 6, 7, 8, 9, 12, 16],
+  "max_output_tokens": 1,
+  "kv_cache_bytes": 536870912,
+  "block_size": 16,
+  "repeats": 5
+}
