@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sam and Priya, one memory</title>
+<style>
+  :root {
+    --surface: #fcfcfb; --card: #ffffff; --ink: #0b0b0b; --muted: #52514e; --line: #e4e3df;
+    --remembered: #eb6834; --fresh: #2a78d6; --accent: #0b0b0b; --alert: #b3261e;
+    color-scheme: light dark;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --surface: #151514; --card: #1d1d1b; --ink: #f2f1ee; --muted: #aaa9a3; --line: #34332f;
+            --remembered: #f08a5d; --fresh: #5b9bea; --accent: #f2f1ee; --alert: #f2918b; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--surface); color: var(--ink);
+         font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .page { max-width: 2000px; margin: 0 auto; padding: 32px 24px 64px; }
+  .eyebrow { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 0 0 6px; }
+  h1 { font: 600 40px/1.1 "Iowan Old Style", Georgia, serif; margin: 0 0 10px; letter-spacing: -.01em; }
+  .lead { max-width: 62ch; color: var(--muted); margin: 0 0 28px; }
+  .layout { display: grid; grid-template-columns: 330px 1fr; gap: 28px; align-items: start; }
+  @media (max-width: 900px) { .layout { grid-template-columns: 1fr; } }
+  aside { position: sticky; top: 16px; border: 1px solid var(--line); background: var(--card); border-radius: 12px; padding: 18px; }
+  @media (max-width: 900px) { aside { position: static; } }
+  label, legend { display: block; font-size: 13px; font-weight: 600; margin: 14px 0 6px; }
+  label:first-child { margin-top: 0; }
+  textarea, select { width: 100%; font: inherit; font-size: 14px; color: var(--ink); background: var(--surface);
+         border: 1px solid var(--line); border-radius: 8px; padding: 9px 10px; }
+  textarea { resize: vertical; }
+  textarea:focus, select:focus, button:focus-visible, input:focus-visible { outline: 2px solid var(--fresh); outline-offset: 1px; }
+  fieldset { border: 0; padding: 0; margin: 18px 0 0; }
+  .opt { display: flex; gap: 8px; align-items: flex-start; font-weight: 400; font-size: 14px; margin: 4px 0; }
+  .opt input { margin-top: 4px; }
+  .hint { font-size: 12.5px; color: var(--muted); margin: 4px 0 0; }
+  details { margin-top: 14px; }
+  summary { cursor: pointer; font-size: 13px; font-weight: 600; }
+  button { font: inherit; font-weight: 600; font-size: 15px; border-radius: 8px; padding: 10px 16px; cursor: pointer;
+           border: 1px solid var(--accent); background: var(--accent); color: var(--surface); }
+  button.quiet { background: transparent; color: var(--ink); border-color: var(--line); font-size: 13px; padding: 6px 10px; font-weight: 500; }
+  button:disabled { opacity: .45; cursor: default; }
+  .actions { display: flex; gap: 10px; margin-top: 18px; align-items: center; }
+  #status { font-size: 13px; color: var(--muted); margin: 12px 0 0; min-height: 20px; }
+  .banner { border: 1px solid var(--line); background: var(--card); border-radius: 12px; padding: 14px 18px; margin: 0 0 18px; }
+  .banner strong { font-variant-numeric: tabular-nums; }
+  .banner.error { border-color: var(--alert); color: var(--alert); }
+  .columns { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+  @media (max-width: 1100px) { .columns { grid-template-columns: 1fr; } }
+  /* On a wide screen the four turns of each column sit two by two, so a run fits without scrolling. */
+  @media (min-width: 1500px) { .turns { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: start; } .turns .turn { margin: 0; } .col.empty .turns::before { grid-column: 1 / -1; } }
+  .col h2 { font: 600 20px/1.2 "Iowan Old Style", Georgia, serif; margin: 0 0 2px; }
+  .col .sub { color: var(--muted); font-size: 14px; margin: 0 0 12px; }
+  .col.empty .turns::before { content: "Nothing yet. Press Run."; color: var(--muted); font-size: 14px; display: block;
+         border: 1px dashed var(--line); border-radius: 12px; padding: 22px; }
+  .turn { border: 1px solid var(--line); background: var(--card); border-radius: 12px; padding: 14px 16px; margin: 0 0 12px; }
+  .turn header { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px; }
+  .who { font-weight: 650; }
+  .round { font-size: 12px; color: var(--muted); }
+  .wait { font-size: 13px; color: var(--muted); min-height: 22px; }
+  .wait .track { height: 6px; border-radius: 3px; background: var(--line); margin-top: 6px; }
+  .wait .bar { display: block; height: 100%; border-radius: 3px; background: var(--fresh); transition: width .3s; }
+  .wait b { color: var(--ink); font-variant-numeric: tabular-nums; }
+  .reading::after { content: ""; display: inline-block; width: 70px; height: 8px; border-radius: 4px; margin-left: 8px;
+         background: linear-gradient(90deg, var(--line) 25%, var(--muted) 50%, var(--line) 75%); background-size: 200% 100%;
+         animation: shimmer 1.1s linear infinite; vertical-align: middle; opacity: .6; }
+  @keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+  @media (prefers-reduced-motion: reduce) { .reading::after { animation: none; } .wait .bar { transition: none; } }
+  .strip { display: grid; gap: 1px; margin: 10px 0 4px; }
+  .strip i { height: 14px; border-radius: 2px; background: var(--fresh); }
+  .strip i.r { background: var(--remembered); }
+  .meter { font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .meter .r { color: var(--remembered); font-weight: 650; }
+  .meter .f { color: var(--fresh); font-weight: 650; }
+  .reply { white-space: pre-wrap; font-size: 14.5px; margin: 10px 0 0; }
+  .tools { list-style: none; padding: 0; margin: 10px 0 0; display: grid; gap: 4px; }
+  .tools li { font-size: 12.5px; color: var(--muted); border-left: 3px solid var(--line); padding-left: 8px; }
+  .tools b { color: var(--ink); font-weight: 600; }
+  .total { font-size: 14px; margin-top: 4px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 16px; font-size: 13px; color: var(--muted); margin: 0 0 16px; }
+  .legend .r::before, .legend .f::before { content: ""; display: inline-block; width: 12px; height: 12px; border-radius: 2px; margin-right: 6px; vertical-align: -2px; }
+  .legend .r::before { background: var(--remembered); }
+  .legend .f::before { background: var(--fresh); }
+  /* Compact view: fits a whole run on one screen, so a recording needs no scrolling. */
+  body.compact .page { padding-top: 18px; }
+  body.compact .lead, body.compact .eyebrow { display: none; }
+  body.compact h1 { font-size: 28px; margin-bottom: 14px; }
+  body.compact .col .sub { margin-bottom: 8px; font-size: 13px; }
+  body.compact .turn { padding: 9px 14px; margin-bottom: 8px; }
+  body.compact .turn header { margin-bottom: 4px; }
+  body.compact .strip { margin: 6px 0 2px; }
+  body.compact .strip i { height: 9px; }
+  body.compact .reply { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden;
+         font-size: 13.5px; line-height: 1.45; margin-top: 6px; cursor: pointer; }
+  body.compact .reply.open { display: block; }
+  body.compact .tools { margin-top: 6px; gap: 2px; }
+  body.compact .tools li { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  body.compact .banner { padding: 9px 16px; margin-bottom: 12px; }
+  body.compact .legend { margin-bottom: 10px; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<div class="page">
+  <p class="eyebrow">Distributed AI Systems Lab · POC 01</p>
+  <h1>Sam and Priya, one memory</h1>
+  <p class="lead">Sam and Priya are friends planning a trip. Sam picks the places and Priya watches the budget. They text
+    each other in turns, and each turn the model has to read its whole prompt. Anything it already read recently is remembered instead of read again.
+    Write your own request, or edit the guide, and watch what gets remembered.</p>
+
+  <div class="layout">
+    <aside>
+      <form id="form">
+        <label for="request">Your trip request</label>
+        <textarea id="request" rows="5" maxlength="800"></textarea>
+        <p class="hint">Days and budget are read from your words for the tools. If missing, 5 days and 2000 are assumed.</p>
+
+        <details>
+          <summary>Shared guide (edit it to break the memory)</summary>
+          <label for="guide" style="margin-top:10px">Fictional travel guide</label>
+          <textarea id="guide" rows="9"></textarea>
+          <p class="hint"><span id="guideSize"></span> Change a word near the top and everything after it must be read again.</p>
+          <button type="button" class="quiet" id="restore" style="margin-top:8px">Restore original guide</button>
+        </details>
+
+        <fieldset>
+          <legend>Prompt layout</legend>
+          <label class="opt"><input type="radio" name="layout" value="both" checked> Compare both, side by side</label>
+          <label class="opt"><input type="radio" name="layout" value="shared"> Shared conversation only</label>
+          <label class="opt"><input type="radio" name="layout" value="private"> Private instructions only</label>
+        </fieldset>
+
+        <label for="pace">Pace</label>
+        <select id="pace">
+          <option value="0">Normal (as fast as it runs)</option>
+          <option value="3" selected>Slow, for recording (3 s between turns)</option>
+          <option value="6">Very slow (6 s between turns)</option>
+        </select>
+        <p class="hint">Only the pauses between turns change. The waits shown are always the real ones.</p>
+
+        <label for="rounds">Rounds</label>
+        <select id="rounds"><option>1</option><option selected>2</option><option>3</option></select>
+
+        <label class="opt" style="margin-top:14px"><input type="checkbox" id="reset" checked>
+          Start with an empty memory</label>
+        <p class="hint">Untick it and run twice with the same guide to see memory carry over between runs.</p>
+
+        <label class="opt" style="margin-top:6px"><input type="checkbox" id="compact" checked>
+          Compact view (fits one screen; click a reply to read all of it)</label>
+        <label class="opt"><input type="checkbox" id="follow">
+          Follow along (scroll down as turns arrive)</label>
+
+        <div class="actions">
+          <button type="submit" id="run">Run</button>
+          <button type="button" class="quiet" id="stop" hidden>Stop</button>
+        </div>
+        <p id="status" role="status" aria-live="polite"></p>
+      </form>
+    </aside>
+
+    <main>
+      <div id="banner" class="banner" hidden></div>
+      <div class="legend" aria-label="How to read the strips">
+        <span class="r">remembered (not read again)</span><span class="f">read again</span>
+        <span>one square = 16 tokens, a small piece of a word</span>
+      </div>
+      <div class="columns">
+        <section class="col empty" data-layout="private">
+          <h2>Private instructions</h2>
+          <p class="sub">Each friend starts with their own description, so the two prompts begin differently.</p>
+          <div class="turns"></div><p class="total"></p>
+        </section>
+        <section class="col empty" data-layout="shared">
+          <h2>Shared conversation</h2>
+          <p class="sub">Both start with the same text, so each prompt extends the one before.</p>
+          <div class="turns"></div><p class="total"></p>
+        </section>
+      </div>
+    </main>
+  </div>
+</div>
+
+<script>
+const $ = (selector, root = document) => root.querySelector(selector);
+const secs = ms => (ms / 1000).toFixed(2) + " s";
+const num = n => Number(n).toLocaleString();
+const NAMES = { private: "Private instructions", shared: "Shared conversation" };
+let defaults = null, controller = null, totals = {}, cards = {}, pace = 0, typers = [];
+
+async function init() {
+  defaults = await (await fetch("/api/defaults")).json();
+  $("#request").value = defaults.request;
+  $("#guide").value = defaults.guide;
+  $("#guide").maxLength = defaults.limits.guide;
+  sizeNote();
+}
+function sizeNote() {
+  const chars = $("#guide").value.length;
+  $("#guideSize").textContent = "About " + num(Math.round(chars / 4.3)) + " tokens (" + num(chars) + " characters).";
+}
+$("#guide").addEventListener("input", sizeNote);
+$("#restore").addEventListener("click", () => { $("#guide").value = defaults.guide; sizeNote(); });
+$("#stop").addEventListener("click", () => controller && controller.abort());
+const setCompact = () => document.body.classList.toggle("compact", $("#compact").checked);
+$("#compact").addEventListener("change", setCompact); setCompact();
+
+function banner(html, error) {
+  const box = $("#banner");
+  box.hidden = !html; box.className = "banner" + (error ? " error" : "");
+  box.textContent = ""; if (html) box.append(...html);
+  if (error) box.setAttribute("role", "alert"); else box.removeAttribute("role");
+}
+const text = (tag, value, cls) => { const el = document.createElement(tag); el.textContent = value; if (cls) el.className = cls; return el; };
+
+// Types a message out letter by letter so a viewer can read along (only when paced).
+function typeOut(element, full) {
+  element.textContent = "";
+  let shown = 0;
+  const timer = setInterval(() => {
+    shown = Math.min(full.length, shown + 2);
+    element.textContent = full.slice(0, shown);
+    if (shown >= full.length) clearInterval(timer);
+  }, 45);
+  typers.push(timer);
+}
+
+function resetColumns(layouts) {
+  typers.forEach(clearInterval); typers = [];
+  cards = {}; totals = {};
+  document.querySelectorAll(".col").forEach(col => {
+    const active = layouts.includes(col.dataset.layout);
+    col.hidden = !active; col.classList.add("empty");
+    $(".turns", col).textContent = ""; $(".total", col).textContent = "";
+  });
+}
+
+function turnCard(event) {
+  const col = $('.col[data-layout="' + event.layout + '"]');
+  col.classList.remove("empty");
+  const card = document.createElement("article"); card.className = "turn";
+  const head = document.createElement("header");
+  head.append(text("span", event.name, "who"), text("span", event.role + " · round " + event.round, "round"));
+  const wait = text("div", "Reading the prompt", "wait reading");
+  const reply = text("p", "", "reply");
+  reply.addEventListener("click", () => reply.classList.toggle("open"));
+  card.append(head, wait, reply, Object.assign(document.createElement("ul"), { className: "tools" }));
+  $(".turns", col).append(card);
+  // The page only moves by itself if asked to, so a screen recording stays still.
+  if ($("#follow").checked) card.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  return { card, wait };
+}
+
+function handle(event) {
+  const key = event.layout + ":" + event.turn;
+  if (event.type === "turn_start") { cards[key] = turnCard(event); return; }
+  const entry = cards[key];
+  if (event.type === "first_token") {
+    entry.wait.className = "wait"; entry.wait.textContent = "";
+    const track = document.createElement("div"), bar = document.createElement("span");
+    track.className = "track"; bar.className = "bar"; track.append(bar);
+    bar.style.width = Math.min(100, Math.max(1, event.ttft_ms / 1200 * 100)) + "%";
+    entry.wait.append(text("span", "Started answering after "), text("b", secs(event.ttft_ms)), track);
+  } else if (event.type === "token") {
+    if (!pace) $(".reply", entry.card).textContent += event.text;  // paced runs type the tidied message instead
+  } else if (event.type === "turn_end") {
+    if (pace) typeOut($(".reply", entry.card), event.reply);
+    else $(".reply", entry.card).textContent = event.reply;  // the tidied message replaces the raw stream
+    const blocks = Math.ceil(event.prompt_tokens / defaults.block_size);
+    const kept = Math.min(blocks, Math.floor((event.cached_tokens || 0) / defaults.block_size));
+    const strip = document.createElement("div"); strip.className = "strip";
+    strip.style.gridTemplateColumns = "repeat(" + blocks + ", 1fr)";
+    strip.setAttribute("role", "img");
+    strip.setAttribute("aria-label", kept + " of " + blocks + " squares remembered");
+    for (let i = 0; i < blocks; i++) strip.append(Object.assign(document.createElement("i"), { className: i < kept ? "r" : "" }));
+    const meter = document.createElement("div"); meter.className = "meter";
+    const fresh = event.prompt_tokens - (event.cached_tokens || 0);
+    meter.append(text("span", num(event.cached_tokens || 0) + " remembered", "r"), " · ",
+                 text("span", num(fresh) + " read again", "f"), " · prompt of " + num(event.prompt_tokens) + " tokens");
+    $(".wait", entry.card).after(strip, meter);
+    totals[event.layout] = (totals[event.layout] || 0) + (event.ttft_ms || 0);
+  } else if (event.type === "tool") {
+    const item = document.createElement("li");
+    item.append(text("b", (event.label || event.tool) + ": "), event.result);
+    $(".tools", entry.card).append(item);
+  } else if (event.type === "done") {
+    const col = $('.col[data-layout="' + event.layout + '"]');
+    $(".total", col).replaceChildren("Total wait before answers started: ", text("b", secs(event.total_wait_ms)));
+  } else if (event.type === "error") {
+    banner([event.message], true);
+  }
+}
+
+function finish(layouts) {
+  if (layouts.length < 2 || totals.private == null || totals.shared == null) return;
+  const [fast, slow] = totals.shared <= totals.private ? ["shared", "private"] : ["private", "shared"];
+  const saved = Math.round((1 - totals[fast] / totals[slow]) * 100);
+  banner([text("strong", NAMES[fast]), " waited ", text("strong", secs(totals[fast])), " in total, against ",
+          text("strong", secs(totals[slow])), " for " + NAMES[slow].toLowerCase() + ". That is " + saved + "% less waiting."]);
+}
+
+$("#form").addEventListener("submit", async submit => {
+  submit.preventDefault();
+  const layout = $('input[name="layout"]:checked').value;
+  const layouts = layout === "both" ? ["private", "shared"] : [layout];
+  pace = Number($("#pace").value);
+  resetColumns(layouts); banner(null);
+  controller = new AbortController();
+  $("#run").disabled = true; $("#stop").hidden = false; $("#status").textContent = "Running. The first turn is the slowest.";
+  try {
+    const response = await fetch("/api/run", {
+      method: "POST", headers: { "Content-Type": "application/json" }, signal: controller.signal,
+      body: JSON.stringify({ request: $("#request").value, guide: $("#guide").value, layout,
+                             rounds: Number($("#rounds").value), reset: $("#reset").checked, pace }) });
+    if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error || "Error " + response.status);
+    const reader = response.body.getReader(), decoder = new TextDecoder(); let buffer = "";
+    for (;;) {
+      const { value, done } = await reader.read(); if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      let cut; while ((cut = buffer.indexOf("\n")) >= 0) {
+        const line = buffer.slice(0, cut); buffer = buffer.slice(cut + 1);
+        if (line.trim()) handle(JSON.parse(line));
+      }
+    }
+    finish(layouts); $("#status").textContent = "Done.";
+  } catch (error) {
+    if (error.name === "AbortError") $("#status").textContent = "Stopped.";
+    else { banner([error.message], true); $("#status").textContent = ""; }
+  } finally { $("#run").disabled = false; $("#stop").hidden = true; controller = null; }
+});
+
+init().catch(() => banner(["Could not reach the demo server."], true));
+</script>
+</body>
+</html>

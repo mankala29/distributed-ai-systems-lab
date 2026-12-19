@@ -1,0 +1,10 @@
+{
+  "backend": "vllm-metal",
+  "base_url": "http://127.0.0.1:8765",
+  "model": "mlx-community/Qwen3-0.6B-4bit",
+  "seed": 11,
+  "guide_tokens": 1024,
+  "rounds": 3,
+  "max_output_tokens": 48,
+  "repeats": 5
+}

@@ -22,6 +22,9 @@ takes 0.45 seconds; remembering it takes 0.03 to 0.04 seconds.](images/story.png
 
 ### Notes for writing about it
 
+- In this five-step story the two "helpers" are two prompts sent one after the other
+  by a script. They do not read each other's answers. The next section is the version
+  where two agents really take turns.
 - "Remembers" means the computer kept the work it did while reading the guide. The
   model did not learn anything, and each request still sends the whole guide.
 - Every wait is the time until the answer starts, not until it finishes.
@@ -31,6 +34,108 @@ takes 0.45 seconds; remembering it takes 0.03 to 0.04 seconds.](images/story.png
   and one request at a time. The exact seconds will differ elsewhere.
 - Do not claim that caching never changes the answer. It did on some cache hits (see
   "Outputs differ" below).
+
+## Two agents taking turns (experiment F)
+
+A small program runs two agents, the **itinerary agent** and the **budget agent**, for
+three rounds. Each turn, the program builds the agent's prompt, calls the local model,
+keeps the first line of the reply and passes it on, so each agent reads what the other
+said. After every itinerary reply the program also runs two small tools (opening hours
+and a cost estimate, both over made-up data) and adds their results to the
+conversation. The conversation grows the way a real agent's context does.
+
+What is and is not an agent here: the agents take turns, never at the same moment.
+The program, not the model, decides when a tool runs, because Qwen3-0.6B is too small
+to call tools reliably. The number of rounds is fixed. No sandbox is used: the tools
+are plain functions over synthetic data and touch no files or network.
+
+![Six turns for two agents under two prompt layouts. When each agent starts with its
+own instructions, its first turn waits about half a second. When both read one shared
+conversation, only the very first turn does.](images/agents.png)
+
+Run `20261219T191057Z-agents-b1c408`: 72 turns, no errors, median of 5 conversations
+per layout, each starting from an empty cache.
+
+| Layout | Total wait over 6 turns | Prompt tokens remembered |
+|---|---|---|
+| Each agent starts with its own instructions | 1.38 s | 4,992 of 7,744 (64%) |
+| Both agents read one shared conversation | 0.79 s | 6,496 of 7,823 (83%) |
+
+- **The first turn is slow either way** (about 0.46 to 0.48 s): the guide has never
+  been seen.
+- **The second agent shows the difference.** With its own instructions first, the budget
+  agent's first turn re-reads the whole guide (0.52 s, 0% remembered). With the shared
+  layout it starts from what the itinerary agent already read (0.08 s, 94% remembered).
+- **Later turns are fast in both layouts** (0.04 to 0.11 s), because each agent's
+  prompt starts with its own earlier prompt. The shared layout is faster still.
+- This is experiment D again, in a loop: what goes first in the prompt decides what
+  the next agent can reuse.
+
+**Do not judge the agents by what they said.** Qwen3-0.6B, used as a raw completion
+without a chat template, mostly repeated or restated its instructions, and rounds 2
+and 3 repeated round 1. The tools' results were added to the prompt but the model did
+not meaningfully use them. Only the timings and cache counts are measured here. See
+`conversation.md` in the run folder.
+
+Command: `cd python && python3 -m lab.agents --config ../configs/local/poc01_agents.json`
+
+(The web demo below calls these two agents Sam and Priya. The wording here is the one the
+measured runs used.)
+
+**Try it yourself (web page).** `sh scripts/webdemo.sh` starts the local model and a page on
+this machine only (`http://127.0.0.1:8800`) and opens your browser. You write the trip
+request, can edit the shared guide, and choose rounds and layout. The two agents are
+**Sam** and **Priya**, friends planning a trip: Sam picks the places, Priya watches the
+budget, and they text each other in turns. Each message
+appears with the wait before it started, a strip of squares (one
+per 16 tokens) showing how much of the prompt was remembered, and the tool results.
+"Compare both" runs the private and shared layouts side by side.
+
+![The demo page after a two-round run: the shared layout waited 0.68 s in total against
+1.08 s, and the strips show most of each later prompt remembered.](images/web-demo.png)
+
+*The screenshot replays a recorded run through the page.*
+
+"Pace" (default: Slow, 3 seconds between turns; Very slow is 6) pauses between turns and
+types each message out letter by letter, so a recording is easy to follow. The pauses
+sit outside the timed requests, so the waits shown are still the real ones (a two-round
+comparison takes about 3 seconds at Normal and about 30 at Slow).
+
+For screen recordings the page does not scroll by itself. "Compact view" (on by default)
+shortens each reply to four lines (click one to read it all) so a two-round run fits on
+one screen; tick "Follow along" if you want the page to scroll down as turns arrive.
+Browser zoom (Cmd and minus) shrinks it further.
+
+Two things to try: edit one word near the top of the guide and run again (the strips go
+blue, because everything after the change is read again), and untick "Start with an
+empty memory" and run twice (the second run remembers from its first turn).
+
+How the replies are made: the prompt is a plain chat log ("Sam: ...", "Priya: ...") and ends
+with a goal for the turn and the speaker's name, so the model writes one short text
+message. The roles are sharp: Sam always names a place and a reason and answers
+questions; Priya asks pointed questions about cost and time and says whether the plan
+fits the budget. The turns follow a fixed arc (Sam suggests, Priya asks, Sam answers,
+Priya agrees to a place and says it fits the budget; rounds 3 and later repeat a suggest-and-ask pattern). The guide is plain
+made-up travel notes, and each message is cut to at most two whole sentences.
+
+Qwen3-0.6B is small, so the arc holds most of the time but not always: across six
+recorded runs the chat sometimes drifted (Sam asked a question instead of answering, or
+Priya repeated Sam's line), and the budget talk is loose. The screenshot is one of the six,
+picked because its ending reads clearly, not an average. Wording differs every run, but the
+waiting did not: the shared layout waited about 0.67 s in total against about 1.1 s in all
+six. The demo is about the waiting and the memory, not the quality of the plan.
+
+Better answers need a larger model,
+for example `MODEL=mlx-community/Qwen3-1.7B-4bit sh scripts/webdemo.sh` after
+downloading it (about 1 GB, and the 4B model about 2.1 GB, which may not fit beside the
+cache on a 16 GB Mac). The agents still take turns, the program picks the tools, and
+nothing is sandboxed.
+
+**Live demo (terminal).** `sh scripts/demo.sh` starts the local model, runs one conversation in each
+layout turn by turn (each agent's wait as a bar, how much was remembered, what it said,
+which tool ran) and stops the model. An optional number sets the pause after each turn,
+for example `sh scripts/demo.sh 2` is easier to screen-record. It needs the model
+downloaded once, as for every other run, and about 25 seconds to start.
 
 ## The experiment
 
@@ -59,6 +164,7 @@ is reusable only for an identical token prefix at the same position.
 | C | One token changed near beginning, middle, end | yes |
 | D | Guide before vs after role instructions | yes |
 | E | Reuse ratio 0–100% | yes; capacity pressure in `lab.eviction` |
+| F | Two agents taking turns, with tool results | yes (`lab.agents`) |
 
 Lengths are exact in the running backend's tokens.
 

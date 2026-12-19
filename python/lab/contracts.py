@@ -29,6 +29,8 @@ class InferenceRequest:
     deadline_ms: int
     # When set, the engine receives these IDs instead of rendered_prompt.
     prompt_token_ids: Optional[tuple] = None
+    # Text that ends the reply when generated, for example a newline for one chat line.
+    stop: Optional[tuple] = None
 
 
 @dataclass(frozen=True)

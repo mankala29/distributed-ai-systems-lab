@@ -55,12 +55,14 @@ class VllmBackend(Backend):
     def infer(self, request):
         body = {
             "model": self.model,
-            "prompt": list(request.prompt_token_ids or []) or request.rendered_prompt,
             "max_tokens": request.max_output_tokens,
             "temperature": request.temperature,
             "stream": True,
             "stream_options": {"include_usage": True},
         }
+        body["prompt"] = list(request.prompt_token_ids or []) or request.rendered_prompt
+        if request.stop:
+            body["stop"] = list(request.stop)
         usage, finish, done = {}, None, False
         with _post(self.base_url + "/v1/completions", body, request.deadline_ms / 1000) as response:
             for line in response:

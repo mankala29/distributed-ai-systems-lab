@@ -43,9 +43,19 @@ sequenceDiagram
     S-->>R: final counts: prompt, completion and cached tokens
 ```
 
-The "itinerary agent" and "budget agent" are **two sets of instructions in the
-prompt**, sent by the runner one at a time. No agent framework runs, and the agents
-do not talk to each other. Agent orchestration is POC 02.
+In experiments A to E and the five-step story, the "itinerary agent" and "budget
+agent" are **two sets of instructions in the prompt**, sent by the runner one at a
+time. They do not read each other's answers.
+
+In experiment F (`lab.agents`) two agents do take turns: a short loop builds each
+agent's prompt from the conversation so far, calls the model, and passes the reply on.
+Between turns the loop runs two small synthetic tools and adds their results. The
+agents never run at the same moment, the loop (not the model) chooses the tools, and
+there is no agent framework or sandbox. Fuller orchestration is POC 02.
+
+The web demo (`lab.webdemo`, `lab.chat_agents`) runs the same two-agent loop as a plain
+chat log between two friends, Sam and Priya, with the page streaming each turn from a small local server. It
+adds no new engine: the browser talks to our server, which talks to vLLM.
 
 ## What ran
 
@@ -61,6 +71,7 @@ warm-up and filler requests.
 | `…220925Z-eviction` | Fill the cache | 1,368 | No errors |
 | `…223523Z-story` | The travel story | 210 | No errors |
 | `smoke-vllm-…224135Z` | Recheck after fixing the script | 15 | Cold 580 ms, warm 46 ms (a longer prompt than the first smoke run) |
+| `20261219T191057Z-agents-b1c408` | Experiment F: two agents taking turns, with tools | 72 | No errors; shared layout waited 0.79 s against 1.38 s over six turns |
 
 ## What we watched
 

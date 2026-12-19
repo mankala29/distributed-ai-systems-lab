@@ -61,11 +61,16 @@ def shared_prefix(destination: str, length: int, seed: int, codec=None) -> List:
     return tokens[:length]
 
 
-def trip_text(traveler: int, seed: int) -> str:
+def trip_facts(traveler: int, seed: int) -> Dict:
     rng = random.Random("trip:%d:%d" % (traveler, seed))
+    return {"traveler": traveler, "days": rng.randint(3, 10), "budget": rng.randrange(800, 4000, 100),
+            "places": (rng.choice(_PLACES), rng.choice(_PLACES))}
+
+
+def trip_text(traveler: int, seed: int) -> str:
+    facts = trip_facts(traveler, seed)
     return (" Traveler T%04d stays %d days with a budget of %d and likes the %s and the %s."
-            " Suggested plan:" % (traveler, rng.randint(3, 10), rng.randrange(800, 4000, 100),
-                                  rng.choice(_PLACES), rng.choice(_PLACES)))
+            " Suggested plan:" % ((facts["traveler"], facts["days"], facts["budget"]) + facts["places"]))
 
 
 def build_cases(seed: int, lengths=(512, 1024, 2048), reuse_requests: int = 8, codec=None) -> List[Dict]:
