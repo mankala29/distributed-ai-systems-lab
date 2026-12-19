@@ -30,8 +30,8 @@ shows how much of each prompt the server remembered.](experiments/poc01_prefix_c
 *The web demo. Orange squares are prompt text the server did not have to read again.*
 
 **What you need.** An Apple Silicon Mac (tested on an M2 Pro with 16 GB, macOS 15 or
-later), Python 3.9+, `git` and `curl`. About 2 GB of disk for the inference engine and
-a 335 MB model, which downloads on first start. Everything runs locally: no API keys, no
+later), Python 3.9+, `git` and `curl`. About 3 GB of disk: 1.8 GB for the inference engine and
+a 1 GB model (Qwen3-1.7B, 4-bit), which downloads on first start. Everything runs locally: no API keys, no
 GPU, no paid service.
 
 **1. Get the code.**
@@ -56,7 +56,7 @@ curl -fsSL https://raw.githubusercontent.com/vllm-project/vllm-metal/main/instal
 sh scripts/webdemo.sh
 ```
 
-Wait about 25 seconds, and your browser opens at `http://127.0.0.1:8800` (this machine
+Wait about 25 seconds (a few minutes on the very first run, while the model downloads), and your browser opens at `http://127.0.0.1:8800` (this machine
 only). Type a trip request, keep "Compare both, side by side", and press Run. Sam and
 Priya text each other twice; the left column gives each friend a private description,
 the right column gives both the same one. Compare the "Started answering after" times
@@ -75,8 +75,8 @@ The experiments A to F, their results and what they mean are in the
 [how it runs](experiments/poc01_prefix_caching/how-it-runs.md) explains each step.
 
 **If something fails.** "Port already in use": stop whatever uses port 8765 or 8800.
-"The model did not start": the script prints a log path; the first start downloads the
-model, so check your connection. The timings depend on your Mac, so yours will differ from
+"The model did not start": the script prints a log path; the first start downloads about 1 GB,
+so check your connection and wait a few minutes. The timings depend on your Mac, so yours will differ from
 the screenshot; what should hold is that the shared layout waits less than the private one.
 
 ## Run the checks

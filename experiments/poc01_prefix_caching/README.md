@@ -82,7 +82,7 @@ Command: `cd python && python3 -m lab.agents --config ../configs/local/poc01_age
 (The web demo below calls these two agents Sam and Priya. The wording here is the one the
 measured runs used.)
 
-**Try it yourself (web page).** `sh scripts/webdemo.sh` starts the local model and a page on
+**Try it yourself (web page).** `sh scripts/webdemo.sh` starts the local model (Qwen3-1.7B) and a page on
 this machine only (`http://127.0.0.1:8800`) and opens your browser. You write the trip
 request, can edit the shared guide, and choose rounds and layout. The two agents are
 **Sam** and **Priya**, friends planning a trip: Sam picks the places, Priya watches the
@@ -91,8 +91,8 @@ appears with the wait before it started, a strip of squares (one
 per 16 tokens) showing how much of the prompt was remembered, and the tool results.
 "Compare both" runs the private and shared layouts side by side.
 
-![The demo page after a two-round run: the shared layout waited 0.68 s in total against
-1.08 s, and the strips show most of each later prompt remembered.](images/web-demo.png)
+![The demo page after a two-round run: the shared layout waited 1.58 s in total against
+2.87 s, and the strips show most of each later prompt remembered.](images/web-demo.png)
 
 *The screenshot replays a recorded run through the page.*
 
@@ -110,26 +110,41 @@ Two things to try: edit one word near the top of the guide and run again (the st
 blue, because everything after the change is read again), and untick "Start with an
 empty memory" and run twice (the second run remembers from its first turn).
 
-How the replies are made: the prompt is a plain chat log ("Sam: ...", "Priya: ...") and ends
-with a goal for the turn and the speaker's name, so the model writes one short text
-message. The roles are sharp: Sam always names a place and a reason and answers
-questions; Priya asks pointed questions about cost and time and says whether the plan
-fits the budget. The turns follow a fixed arc (Sam suggests, Priya asks, Sam answers,
-Priya agrees to a place and says it fits the budget; rounds 3 and later repeat a suggest-and-ask pattern). The guide is plain
-made-up travel notes, and each message is cut to at most two whole sentences.
+**The model.** The web demo uses Qwen3-1.7B (4-bit, about 1 GB; the first start downloads it).
+Experiments A to F and the terminal demo stay on Qwen3-0.6B, which is what their numbers
+were measured on. The prompt below needs the larger model: the 0.6B one copied the sample
+chat instead of following it.
 
-Qwen3-0.6B is small, so the arc holds most of the time but not always: across six
-recorded runs the chat sometimes drifted (Sam asked a question instead of answering, or
-Priya repeated Sam's line), and the budget talk is loose. The screenshot is one of the six,
-picked because its ending reads clearly, not an average. Wording differs every run, but the
-waiting did not: the shared layout waited about 0.67 s in total against about 1.1 s in all
-six. The demo is about the waiting and the memory, not the quality of the plan.
+**How the replies are made.** The prompt reads like a script:
+- a short description of the two friends (in the private layout, written to the speaker:
+  "You are Sam, texting your friend Priya...");
+- a three-line sample chat about a different trip, so the model sees the style;
+- the travel notes and the trip request;
+- the chat so far, where each message sits under a stage direction in brackets, for example
+  `[Priya asks about the cost or the time]`, and the prompt ends with the next speaker's name.
 
-Better answers need a larger model,
-for example `MODEL=mlx-community/Qwen3-1.7B-4bit sh scripts/webdemo.sh` after
-downloading it (about 1 GB, and the 4B model about 2.1 GB, which may not fit beside the
-cache on a 16 GB Mac). The agents still take turns, the program picks the tools, and
-nothing is sandboxed.
+The directions give the chat its arc (Sam suggests a place, Priya asks about cost or time,
+Sam answers using the cost check, Priya says whether it fits the budget, then Sam suggests
+another place and Priya asks how to get there or when it opens). The model only writes the
+message, so it never has to say the direction, which an earlier version with plain
+instructions did. Each message is cut to at most two whole sentences, and a reply with no
+real words is asked for again (the retry stays inside the wait shown).
+
+Qwen3-1.7B is still small. In six recorded two-round runs every conversation followed the
+arc, but the content is shaky: prices and opening times are invented or inconsistent (it
+sometimes quotes the cost check, sometimes not). Two three-round runs with this prompt also
+held together, but that is too few to promise; the default is two rounds. The screenshot is the first of the six runs, not
+the best one. Wording differs every run, but the waiting did not: the shared layout waited
+1.57 to 1.59 s in total against 2.84 to 2.90 s for private instructions, about 45% less.
+The demo is about the waiting and the memory, not the quality of the plan.
+
+How to read the strips: orange is prompt text the server had already processed and did not
+read again. Each friend also reuses their own earlier prompt, which is why the private
+column shows plenty of orange in rounds 2 and later. What the private layout loses is the
+big start: the second friend (Priya, turn 2) re-reads the whole guide (0% remembered),
+while in the shared layout Priya remembers about 95% of her prompt.
+
+The agents still take turns, the program picks the tools, and nothing is sandboxed.
 
 **Live demo (terminal).** `sh scripts/demo.sh` starts the local model, runs one conversation in each
 layout turn by turn (each agent's wait as a bar, how much was remembered, what it said,

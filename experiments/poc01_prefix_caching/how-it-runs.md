@@ -55,7 +55,7 @@ there is no agent framework or sandbox. Fuller orchestration is POC 02.
 
 The web demo (`lab.webdemo`, `lab.chat_agents`) runs the same two-agent loop as a plain
 chat log between two friends, Sam and Priya, with the page streaming each turn from a small local server. It
-adds no new engine: the browser talks to our server, which talks to vLLM.
+adds no new engine: the browser talks to our server, which talks to vLLM. It serves Qwen3-1.7B (the experiments use 0.6B) through `configs/local/poc01_webdemo.json`.
 
 ## What ran
 

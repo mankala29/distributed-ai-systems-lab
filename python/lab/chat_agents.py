@@ -23,21 +23,37 @@ LAYOUTS = ("private", "shared")
 # (key, name, what the page shows, what they are like). Two friends on one trip.
 AGENTS = (
     ("itinerary", "Sam", "picks the places",
-     "Sam loves choosing the places to visit and always names a specific place from the travel notes. Sam answers questions and never asks them."),
+     "Sam loves picking the places and always suggests a specific one from the travel notes."),
     ("budget", "Priya", "watches the budget",
-     "Priya keeps an eye on the money and the time, and asks pointed questions before she agrees to anything."),
+     "Priya watches the money and the time, so she asks about the cost or how long things take, "
+     "and says when something fits the budget."),
 )
-# What each turn is for, so the chat has real questions and answers in it.
-GOALS = (
-    "name one specific place from the travel notes and give one reason for choosing it",
-    "ask one pointed question about the cost or the time it would take",
-    "answer Priya's question directly, in a sentence, and adjust the plan",
-    "agree to the museum, market or other place Sam named, and say it fits the budget",
-    "name one more place for the remaining days and give one reason",
-    "ask one pointed question about getting there or the opening hours",
+# The same two characters, written to the speaker, for the private layout.
+YOU = {
+    "Sam": "You love picking the places and always suggest a specific one from the travel notes.",
+    "Priya": "You watch the money and the time, so you ask about the cost or how long things take, "
+             "and say when something fits the budget.",
+}
+# What each message in the chat does. The prompt shows it in brackets before the message, the
+# way a script has stage directions, so the model learns the pattern and never has to say it.
+HINTS = (
+    "suggests a specific place and says why",
+    "asks about the cost or the time",
+    "answers, using the cost check",
+    "says whether it fits the budget, and agrees or pushes back",
+    "suggests a different place",
+    "asks how to get there or when it opens",
 )
-TEXTING = ("They text like friends: each message is one or two short, friendly sentences that "
-           "answer what the other just said.")
+# A short sample about a different trip, so the model sees the style and the pattern.
+EXAMPLE = """How they text (an example about a different trip; the line in brackets says what the message does):
+[Sam suggests a specific place and says why]
+Sam: Let's do the lighthouse hike on Saturday. The view from the top is supposed to be amazing.
+[Priya asks about the cost or the time]
+Priya: Ooh, nice. How long does it take, and do we need tickets?
+[Sam answers, using the cost check]
+Sam: About two hours up, and tickets are $8 each, so $16 for us.
+(Cost check: Tickets 16 plus lunch 20, total 36, within the budget of 60.)"""
+STYLE = "They write short, friendly messages, one or two sentences, and always reply to what %s just said."
 TOOL_LABELS = {"opening_hours": "Opening hours", "estimate_cost": "Cost check"}
 DEFAULT_REQUEST = ("Plan 5 days in Japan together. We love the market, the garden and the old-town. "
                    "Budget $2,500 in total. Keep it relaxed, no more than two stops a day.")
@@ -58,20 +74,27 @@ def default_guide(sentences: int = 85, seed: int = 11) -> str:
 
 
 def description(layout: str, agent: tuple) -> str:
-    if layout == "shared":
-        return "Sam and Priya are friends planning a trip together. %s %s %s" % (
-            AGENTS[0][3], AGENTS[1][3], TEXTING)
     mate = next(x for x in AGENTS if x is not agent)
-    return "%s is planning a trip with a friend, %s. %s %s" % (agent[1], mate[1], agent[3], TEXTING)
+    if layout == "shared":
+        return "Sam and Priya are friends texting each other to plan a trip together. %s %s %s" % (
+            AGENTS[0][3], AGENTS[1][3], STYLE % "the other")
+    return "You are %s, texting your friend %s to plan a trip together. %s %s" % (
+        agent[1], mate[1], YOU[agent[1]], STYLE % mate[1])
 
 
 def build_prompt(layout: str, agent: tuple, guide: str, request_text: str, transcript: list,
                  turn: int = 0) -> str:
-    """The chat log so far, then this turn's goal, then the speaker's name for the model to continue."""
-    log = "".join(line + "\n" for line in transcript)
-    goal = GOALS[turn] if turn < len(GOALS) else "keep the plan moving without repeating yourself"
-    return "%s\n\nTravel notes:\n%s\n\nWhat they want: %s\n\nChat:\n%s\nNext message, from %s. %s should %s.\n%s:" % (
-        description(layout, agent), guide, request_text, log, agent[1], agent[1], goal, agent[1])
+    """The chat so far, each message under its stage direction, ending at the next speaker's name."""
+    lines, spoken = [], 0
+    for line in transcript:
+        if not line.startswith("("):  # tool results have no speaker and no direction
+            lines.append("[%s %s]" % (line.split(":", 1)[0], HINTS[spoken % len(HINTS)]))
+            spoken += 1
+        lines.append(line)
+    log = "".join(line + "\n" for line in lines)
+    direction = "[%s %s]" % (agent[1], HINTS[spoken % len(HINTS)])
+    return "%s\n\n%s\n\nTravel notes:\n%s\n\nWhat they want: %s\n\nChat:\n%s%s\n%s:" % (
+        description(layout, agent), EXAMPLE, guide, request_text, log, direction, agent[1])
 
 
 def tidy(reply: str, name: str) -> str:
@@ -95,6 +118,11 @@ def parse_facts(request_text: str) -> dict:
              "places": (place, place)}
     facts["assumed"] = [n for n, found in (("days", days), ("budget", budget)) if not found]
     return facts
+
+
+def is_junk(said: str) -> bool:
+    """A reply with no real words, such as a stray list number like "2."."""
+    return not re.search(r"[A-Za-z]{2,}", said)
 
 
 def pause(seconds, should_stop=lambda: False, sleep=time.sleep):
@@ -129,23 +157,28 @@ def run_conversation(backend, model, layout, guide, request_text, rounds, max_ou
             request = InferenceRequest(
                 schema_version=SCHEMA_VERSION, request_id="chat:%s:%d" % (layout, turn),
                 tenant_id="tenant-synthetic-a", session_id="chat:" + layout, model_id=model[0],
-                model_revision=model[1], guide_id="japan", guide_version="3", agent_role=agent[0],
+                model_revision=model[1], guide_id="japan", guide_version="4", agent_role=agent[0],
                 rendered_prompt=build_prompt(layout, agent, guide, request_text, transcript, turn),
                 max_output_tokens=max_output_tokens, temperature=0.7, deadline_ms=120000,
                 stop=("\n",))
             emit(dict(who, type="turn_start"))
-            start, first, parts, usage = time.monotonic_ns(), None, [], None
-            for item in backend.infer(request):
-                if isinstance(item, str):
-                    if first is None:
-                        first = time.monotonic_ns()
-                        emit(dict(who, type="first_token", ttft_ms=(first - start) / 1e6))
-                    parts.append(item)
-                    emit(dict(who, type="token", text=item))
-                else:
-                    usage = item
+            start = time.monotonic_ns()  # a retry stays inside the timed wait, so nothing is hidden
+            for attempt in range(3):
+                first, parts, usage = None, [], None
+                for item in backend.infer(request):
+                    if isinstance(item, str):
+                        if first is None:
+                            first = time.monotonic_ns()
+                            emit(dict(who, type="first_token", ttft_ms=(first - start) / 1e6))
+                        parts.append(item)
+                        emit(dict(who, type="token", text=item))
+                    else:
+                        usage = item
+                said = tidy("".join(parts), agent[1])
+                if not is_junk(said) or attempt == 2:
+                    break
+                emit(dict(who, type="retry"))
             end = time.monotonic_ns()
-            said = tidy("".join(parts), agent[1])
             summary = dict(who, ttft_ms=None if first is None else (first - start) / 1e6,
                            end_to_end_ms=(end - start) / 1e6, prompt_tokens=usage.prompt_tokens,
                            cached_tokens=usage.observed_cached_tokens,

@@ -261,6 +261,8 @@ function handle(event) {
     track.className = "track"; bar.className = "bar"; track.append(bar);
     bar.style.width = Math.min(100, Math.max(1, event.ttft_ms / 1200 * 100)) + "%";
     entry.wait.append(text("span", "Started answering after "), text("b", secs(event.ttft_ms)), track);
+  } else if (event.type === "retry") {
+    $(".reply", entry.card).textContent = "";  // a reply with no real words; the model is asked again
   } else if (event.type === "token") {
     if (!pace) $(".reply", entry.card).textContent += event.text;  // paced runs type the tidied message instead
   } else if (event.type === "turn_end") {

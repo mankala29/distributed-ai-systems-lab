@@ -26,9 +26,8 @@ def test_shared_prompts_extend_each_other_and_private_ones_do_not():
         prompts = [r.rendered_prompt for r in backend.requests]
         assert len(prompts) == 4 and all(r.stop == ("\n",) for r in backend.requests)
         assert (prompts[0].split("\n")[0] == prompts[1].split("\n")[0]) == shared
-        # From turn 2 on, a shared prompt begins with the previous one, up to its closing goal line.
-        previous = prompts[1].rsplit("\nNext message, from", 1)[0]
-        assert prompts[2].startswith(previous) == shared
+        # From turn 2 on, a shared prompt begins with the whole previous prompt.
+        assert prompts[2].startswith(prompts[1]) == shared
 
 
 def test_events_stream_in_order_and_tools_follow_the_first_friend():
@@ -42,13 +41,14 @@ def test_events_stream_in_order_and_tools_follow_the_first_friend():
     assert events[4]["label"] == "Opening hours"
 
 
-def test_the_chat_log_ends_with_the_speakers_name_and_reads_like_texting():
+def test_the_chat_log_has_stage_directions_and_ends_with_the_speakers_name():
     sam, priya = AGENTS
-    prompt = build_prompt("shared", priya, "NOTES", "Plan 3 days.", ["Sam: Let's go.", "(Cost check: ok)"], turn=1)
-    assert "Chat:\nSam: Let's go.\n(Cost check: ok)\n\nNext message, from Priya. Priya should ask one pointed" in prompt
-    assert prompt.endswith(".\nPriya:")
+    prompt = build_prompt("shared", priya, "NOTES", "Plan 3 days.", ["Sam: Let's go.", "(Cost check: ok)"])
+    assert prompt.endswith("Chat:\n[Sam suggests a specific place and says why]\nSam: Let's go.\n"
+                           "(Cost check: ok)\n[Priya asks about the cost or the time]\nPriya:")
     assert "itinerary" not in prompt.lower() and "agent" not in prompt.lower()
-    assert description("private", sam).startswith("Sam is planning a trip with a friend, Priya.")
+    assert description("private", sam).startswith("You are Sam, texting your friend Priya")
+    assert description("shared", sam) == description("shared", priya)
 
 
 def test_tidy_keeps_one_whole_message():
@@ -80,3 +80,20 @@ def test_pace_waits_between_turns_but_not_before_the_first():
     run_conversation(FakeBackend(), ("m", "1"), "shared", "GUIDE", "Plan 3 days.", 1, 20,
                      events.append, sleep=quiet.append)
     assert quiet == []
+
+
+def test_junk_reply_is_retried_and_the_wait_covers_it():
+    from lab.chat_agents import is_junk
+    assert is_junk("2.") and not is_junk("Let's go to the market.")
+    answers = iter(["2.", "Let's go to the market. It is lovely."] + ["Fine by me."] * 5)
+
+    class Flaky(FakeBackend):
+        def infer(self, request):
+            yield next(answers)
+            yield Usage(prompt_tokens=10, completion_tokens=3, observed_cached_tokens=0)
+
+    events = []
+    run_conversation(Flaky(), ("m", "1"), "shared", "G", "Plan 3 days.", 1, 20, events.append)
+    first_turn = [e for e in events if e["turn"] == 0]
+    assert [e["type"] for e in first_turn].count("retry") == 1
+    assert [e["reply"] for e in first_turn if e["type"] == "turn_end"][0].startswith("Let's go")
