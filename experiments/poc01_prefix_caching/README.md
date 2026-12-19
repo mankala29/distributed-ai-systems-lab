@@ -91,8 +91,8 @@ appears with the wait before it started, a strip of squares (one
 per 16 tokens) showing how much of the prompt was remembered, and the tool results.
 "Compare both" runs the private and shared layouts side by side.
 
-![The demo page after a two-round run: the shared layout waited 1.58 s in total against
-2.87 s, and the strips show most of each later prompt remembered.](images/web-demo.png)
+![The demo page after a two-round run: the shared layout waited 2.13 s in total against
+3.39 s, and the strips show most of each later prompt remembered.](images/web-demo.png)
 
 *The screenshot replays a recorded run through the page.*
 
@@ -118,25 +118,36 @@ chat instead of following it.
 **How the replies are made.** The prompt reads like a script:
 - a short description of the two friends (in the private layout, written to the speaker:
   "You are Sam, texting your friend Priya...");
-- a three-line sample chat about a different trip, so the model sees the style;
+- two short sample chats about other trips, so the model sees the style (one example alone was
+  copied word for word);
 - the travel notes and the trip request;
 - the chat so far, where each message sits under a stage direction in brackets, for example
   `[Priya asks about the cost or the time]`, and the prompt ends with the next speaker's name.
 
-The directions give the chat its arc (Sam suggests a place, Priya asks about cost or time,
-Sam answers using the cost check, Priya says whether it fits the budget, then Sam suggests
-another place and Priya asks how to get there or when it opens). The model only writes the
+The directions give the chat its arc (Sam suggests a place, Priya asks how much the tickets
+cost, Sam answers with the ticket price, Priya says whether it fits the budget, then Sam
+suggests another place and Priya asks how to get there or when it opens). After each of Sam's
+messages the program runs three small made-up tools and adds their results to the chat:
+opening hours, a ticket check (price each and the total for two, computed in code) and a
+cost check for the whole trip. Sam is told to answer with the ticket check's price. The model only writes the
 message, so it never has to say the direction, which an earlier version with plain
 instructions did. Each message is cut to at most two whole sentences, and a reply with no
 real words is asked for again (the retry stays inside the wait shown).
 
-Qwen3-1.7B is still small. In six recorded two-round runs every conversation followed the
-arc, but the content is shaky: prices and opening times are invented or inconsistent (it
-sometimes quotes the cost check, sometimes not). Two three-round runs with this prompt also
-held together, but that is too few to promise; the default is two rounds. The screenshot is the first of the six runs, not
-the best one. Wording differs every run, but the waiting did not: the shared layout waited
-1.57 to 1.59 s in total against 2.84 to 2.90 s for private instructions, about 45% less.
-The demo is about the waiting and the memory, not the quality of the plan.
+Qwen3-1.7B is still small, so the conversation is plausible, not reliable. Across eight
+two-round runs (16 conversations, all without errors or retries), Sam's answer to the price
+question matched the ticket check in 12, was wrong in 1 ("$32, so $64") and gave no price in 3.
+Priya said the plan was over budget in 3 of 16 when the cost check said it was within it, and
+one message copied a sample chat. An earlier version, where Sam had no ticket check to read,
+made up prices and totals (one run had "$10 a ticket, $100 for us"). So treat any number the
+friends say as made up unless it also appears in a tool line. Two three-round runs with an
+earlier prompt held together, but that is too few to promise; the default is two rounds.
+
+The screenshot is the first of the eight runs in which both ticket prices matched, Priya did
+not wrongly say over budget and nothing was copied: I picked it for readability, so it is a
+good run, not an average one. Wording differs every run, but the waiting did not: the shared
+layout waited 1.9 to 2.2 s in total against 3.4 to 3.8 s for private instructions, 37% to 46%
+less in every run. The demo is about the waiting and the memory, not the quality of the plan.
 
 How to read the strips: orange is prompt text the server had already processed and did not
 read again. Each friend also reuses their own earlier prompt, which is why the private

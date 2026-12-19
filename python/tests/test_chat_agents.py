@@ -35,17 +35,26 @@ def test_events_stream_in_order_and_tools_follow_the_first_friend():
     run_conversation(FakeBackend(), ("m", "1"), "shared", "GUIDE", "Plan 3 days. Budget 900.", 1, 20,
                      events.append)
     kinds = [e["type"] for e in events]
-    assert kinds == ["turn_start", "first_token", "token", "turn_end", "tool", "tool",
+    assert kinds == ["turn_start", "first_token", "token", "turn_end", "tool", "tool", "tool",
                      "turn_start", "first_token", "token", "turn_end"]
-    assert events[3]["cached_tokens"] == 64 and "900" in events[5]["result"]
-    assert events[4]["label"] == "Opening hours"
+    assert events[3]["cached_tokens"] == 64 and "900" in events[6]["result"]
+    assert [e["label"] for e in events[4:7]] == ["Opening hours", "Ticket check", "Cost check"]
+
+
+def test_ticket_total_is_computed_not_guessed():
+    import re
+    from lab.tools import ticket_price
+    facts = {"days": 5, "budget": 2500, "places": ("market", "market")}
+    for seed in range(20):
+        each, total, people = map(int, re.findall(r"\$?(\d+)", ticket_price("Let's see the museum.", facts, seed))[-3:])
+        assert total == each * people == each * 2
 
 
 def test_the_chat_log_has_stage_directions_and_ends_with_the_speakers_name():
     sam, priya = AGENTS
     prompt = build_prompt("shared", priya, "NOTES", "Plan 3 days.", ["Sam: Let's go.", "(Cost check: ok)"])
     assert prompt.endswith("Chat:\n[Sam suggests a specific place and says why]\nSam: Let's go.\n"
-                           "(Cost check: ok)\n[Priya asks about the cost or the time]\nPriya:")
+                           "(Cost check: ok)\n[Priya asks how much the tickets cost]\nPriya:")
     assert "itinerary" not in prompt.lower() and "agent" not in prompt.lower()
     assert description("private", sam).startswith("You are Sam, texting your friend Priya")
     assert description("shared", sam) == description("shared", priya)

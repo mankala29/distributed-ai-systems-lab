@@ -24,9 +24,20 @@ def estimate_cost(days: int, budget: int, seed: int) -> str:
     return "Transport %d plus %d nights at %d total %d, %s." % (transport, days, stay // days, total, verdict)
 
 
+def _place(reply: str, facts: dict) -> str:
+    words = reply.lower().replace(",", " ").replace(".", " ").split()
+    return next((w for w in words if w in _PLACES), facts["places"][0])
+
+
+def ticket_price(reply: str, facts: dict, seed: int, people: int = 2) -> str:
+    """Ticket cost for the place the reply names. The total is computed, not guessed."""
+    place = _place(reply, facts)
+    each = random.Random("ticket:%s:%d" % (place, seed)).randrange(6, 21, 2)
+    return "Tickets for the %s are $%d each, so $%d for %d people." % (place, each, each * people, people)
+
+
 def run_tools(reply: str, facts: dict, seed: int) -> list:
     """[(tool name, result)] to run after an itinerary reply."""
-    words = reply.lower().replace(",", " ").replace(".", " ").split()
-    place = next((w for w in words if w in _PLACES), facts["places"][0])
+    place = _place(reply, facts)
     return [("opening_hours", opening_hours(place, seed)),
             ("estimate_cost", estimate_cost(facts["days"], facts["budget"], seed))]

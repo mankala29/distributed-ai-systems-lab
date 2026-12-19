@@ -16,7 +16,7 @@ import re
 import time
 
 from .contracts import SCHEMA_VERSION, InferenceRequest
-from .tools import run_tools
+from .tools import run_tools, ticket_price
 from .workload import _PLACES
 
 LAYOUTS = ("private", "shared")
@@ -25,36 +25,49 @@ AGENTS = (
     ("itinerary", "Sam", "picks the places",
      "Sam loves picking the places and always suggests a specific one from the travel notes."),
     ("budget", "Priya", "watches the budget",
-     "Priya watches the money and the time, so she asks about the cost or how long things take, "
-     "and says when something fits the budget."),
+     "Priya watches the money, so she asks what things cost and says when something fits the budget."),
 )
 # The same two characters, written to the speaker, for the private layout.
 YOU = {
     "Sam": "You love picking the places and always suggest a specific one from the travel notes.",
-    "Priya": "You watch the money and the time, so you ask about the cost or how long things take, "
-             "and say when something fits the budget.",
+    "Priya": "You watch the money, so you ask what things cost and say when something fits the budget.",
 }
 # What each message in the chat does. The prompt shows it in brackets before the message, the
 # way a script has stage directions, so the model learns the pattern and never has to say it.
 HINTS = (
     "suggests a specific place and says why",
-    "asks about the cost or the time",
-    "answers, using the cost check",
+    "asks how much the tickets cost",
+    "answers with the ticket price from the ticket check",
     "says whether it fits the budget, and agrees or pushes back",
     "suggests a different place",
     "asks how to get there or when it opens",
 )
 # A short sample about a different trip, so the model sees the style and the pattern.
-EXAMPLE = """How they text (an example about a different trip; the line in brackets says what the message does):
+EXAMPLE = """How they text (two short examples about other trips; the line in brackets says what the message does):
+
+Example 1
 [Sam suggests a specific place and says why]
 Sam: Let's do the lighthouse hike on Saturday. The view from the top is supposed to be amazing.
-[Priya asks about the cost or the time]
-Priya: Ooh, nice. How long does it take, and do we need tickets?
-[Sam answers, using the cost check]
-Sam: About two hours up, and tickets are $8 each, so $16 for us.
-(Cost check: Tickets 16 plus lunch 20, total 36, within the budget of 60.)"""
+[Priya asks how much the tickets cost]
+Priya: Ooh, nice. How much are the tickets?
+[Sam answers with the ticket price from the ticket check]
+Sam: Tickets are $8 each, so $16 for the two of us.
+(Opening hours: The lighthouse opens at 9:00 and closes at 17:00.)
+(Ticket check: Tickets for the lighthouse are $8 each, so $16 for 2 people.)
+(Cost check: Tickets 16 plus lunch 20, total 36, within the budget of 60.)
+
+Example 2
+[Sam suggests a specific place and says why]
+Sam: There's a pottery class by the river. You make your own bowl and keep it.
+[Priya asks how much the tickets cost]
+Priya: That sounds fun. What does it cost for us?
+[Sam answers with the ticket price from the ticket check]
+Sam: It's $15 each, which makes $30 together.
+(Opening hours: The pottery class opens at 10:00 and closes at 16:00.)
+(Ticket check: Tickets for the pottery class are $15 each, so $30 for 2 people.)
+(Cost check: Tickets 30 plus lunch 12, total 42, within the budget of 80.)"""
 STYLE = "They write short, friendly messages, one or two sentences, and always reply to what %s just said."
-TOOL_LABELS = {"opening_hours": "Opening hours", "estimate_cost": "Cost check"}
+TOOL_LABELS = {"opening_hours": "Opening hours", "ticket_price": "Ticket check", "estimate_cost": "Cost check"}
 DEFAULT_REQUEST = ("Plan 5 days in Japan together. We love the market, the garden and the old-town. "
                    "Budget $2,500 in total. Keep it relaxed, no more than two stops a day.")
 
@@ -187,7 +200,9 @@ def run_conversation(backend, model, layout, guide, request_text, rounds, max_ou
             summaries.append(summary)
             transcript.append("%s: %s" % (agent[1], said))
             if agent[0] == "itinerary":
-                for name, result in run_tools(said, facts, 11):
+                results = run_tools(said, facts, 11)
+                results.insert(1, ("ticket_price", ticket_price(said, facts, 11)))  # before the cost line
+                for name, result in results:
                     label = TOOL_LABELS[name]
                     transcript.append("(%s: %s)" % (label, result))
                     emit(dict(who, type="tool", tool=name, label=label, result=result))
