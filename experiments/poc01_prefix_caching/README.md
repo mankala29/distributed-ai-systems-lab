@@ -1,4 +1,60 @@
-# POC 01: Prefix caching and redundant computation
+# Prefix caching for multi-agent workloads
+
+*POC 01 of the Distributed AI Systems Lab.*
+
+## Summary
+
+**What this is.** A measured study of automatic prefix caching in a local vLLM server
+when two agents take turns over one growing conversation. It answers one question: how
+much prefill work and time to first token (TTFT) does reusing an identical token prefix
+save, and what decides whether the reuse happens?
+
+**Findings** (one Mac, one small model, one request at a time; full tables below):
+
+- Reuse cut TTFT by 85 to 95%: for a shared prefix of 512 to 2,048 tokens it fell from
+  229 to 997 ms (cold) to 34 to 53 ms (warm).
+- **Where the shared text sits decides the reuse.** With the shared guide first, a second
+  agent reused 1,024 of its tokens (53 ms); with each agent's own role text first it
+  reused 0 (448 ms).
+- **Where a change lands decides what survives.** Changing one token near the start left
+  16 reusable tokens, in the middle 512, near the end 992.
+- **Capacity decides how long it lasts.** A 512 MiB cache evicts an idle prefix in
+  least-recently-used order; a prefix requested between other requests stayed cached.
+- **Reuse is not always output-neutral.** 70 of 200 cache-hit requests gave different
+  greedy text from the uncached run (details below).
+
+**Build it yourself.** What the setup uses, so you can reproduce it on any engine that
+reports cached tokens:
+
+1. **Engine.** vLLM 0.35.0 with vLLM-Metal 0.35.0 (MLX 0.32.5) on Apple Silicon. It
+   runs Qwen3-0.6B-4bit for experiments A to F and Qwen3-1.7B-4bit for the demo. The
+   server runs on loopback with `--max-model-len 4096`, `--kv-cache-memory-bytes
+   536870912` (512 MiB) and `--enable-prompt-tokens-details`, with
+   `VLLM_SERVER_DEV_MODE=1` so `POST /reset_prefix_cache` exists
+   (`scripts/serve_vllm.sh`).
+2. **Request.** Raw `POST /v1/completions` with streaming and no chat template. TTFT is
+   the time from submission to the first non-empty streamed token. Cached tokens come
+   from `usage.prompt_tokens_details.cached_tokens`. A cold run is a cache reset
+   before the request.
+3. **What can be reused.** The cache stores 16-token blocks. A block's identity is a hash
+   of its tokens plus the previous block's identity, and only full blocks are reused,
+   so cached counts come in multiples of 16 (528, 1,040, 1,024). One changed token
+   invalidates its block and every block after it.
+4. **Prompt layout rule.** Put everything the agents share (instructions, reference
+   text) first and identical, then the growing conversation, and put anything specific to
+   one agent last. This is the whole difference between experiment D's two rows.
+5. **Orchestration.** A plain Python loop (standard library only) picks whose turn it is,
+   builds the prompt, calls the server, appends the reply and runs any tools. Sam and
+   Priya are one model called twice with different prompts, not two models.
+6. **Measure.** Per request: prompt tokens, cached tokens, TTFT, end-to-end time. Compare
+   a cache-off baseline with the same prompts; always check outputs as well as speed.
+
+**Limits.** One machine, one 4-bit model, concurrency 1, 10 repeats. No tail latency,
+no concurrent load, no GPU. Absolute times will differ on your hardware; the ordering
+(shared first beats role first; later changes keep more) is what to expect to hold.
+
+**Run it.** [Top-level README](../../README.md#run-the-prefix-caching-demo-yourself): clone, install,
+`sh scripts/webdemo.sh`.
 
 ## The story: planning a trip to Japan
 
@@ -179,7 +235,7 @@ is reusable only for an identical token prefix at the same position.
 
 **Baseline.** Cross-request prefix cache off. Decode KV caching stays on.
 
-**Commands.** See the [top-level README](../../README.md#run).
+**Commands.** See the [top-level README](../../README.md#run-the-prefix-caching-demo-yourself).
 
 ## Experiments
 

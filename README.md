@@ -1,18 +1,22 @@
 # Distributed AI Systems Lab
 
-A Python inference infrastructure lab, studied through distributed data
-engineering. One project, one synthetic travel workload, five POCs that share code.
-Design: [IMPLEMENTATION_SPEC.md](IMPLEMENTATION_SPEC.md).
+A reproducible lab for studying how LLM serving behaves when agents become workloads:
+KV-cache reuse, orchestration, cache-aware routing, tenant isolation and profiling. It runs
+locally on one Apple Silicon Mac against a real vLLM server and a small model, uses
+synthetic data only, and needs no API keys or GPU. The orchestration code is plain Python
+(standard library), so each result can be traced from raw events to chart. One synthetic
+travel-planning workload is shared by five studies. Design:
+[IMPLEMENTATION_SPEC.md](IMPLEMENTATION_SPEC.md).
 
-| POC | Question | Status |
+| Study | Question | Status |
 |---|---|---|
-| [01](experiments/poc01_prefix_caching/README.md) | What does prefix reuse save? | Experiments A–F run on vLLM-Metal, plus a live demo |
-| [02](experiments/poc02_agent_orchestration/README.md) | What happens when agents become workloads? | Not started |
-| [03](experiments/poc03_cache_aware_routing/README.md) | Wait for the cache, or recompute? | Not started |
-| [04](experiments/poc04_tenant_isolation/README.md) | What does cache isolation cost? | Not started |
-| [05](experiments/poc05_inference_profiling/README.md) | Where is the bottleneck? | Not started |
+| [01 Prefix caching for multi-agent workloads](experiments/poc01_prefix_caching/README.md) | How much prefill work and time to first token does reusing an identical prefix save, and what decides it? | Measured on vLLM-Metal (experiments A–F), plus a live demo |
+| [02 Stateful agent orchestration](experiments/poc02_agent_orchestration/README.md) | What happens when agents become workloads? | Not started |
+| [03 Cache-aware routing](experiments/poc03_cache_aware_routing/README.md) | Wait for the cache, or recompute? | Not started |
+| [04 Tenant cache isolation](experiments/poc04_tenant_isolation/README.md) | What does cache isolation cost? | Not started |
+| [05 Inference profiling](experiments/poc05_inference_profiling/README.md) | Where is the bottleneck? | Not started |
 
-Real measurements so far are POC 01 on one Mac with a small model.
+Real measurements so far are study 01, on one Mac with a small model.
 
 ## Layout
 
@@ -22,7 +26,7 @@ Real measurements so far are POC 01 on one Mac with a small model.
 
 Gateway, orchestrator, router and simulator modules are added by the POC that needs them.
 
-## Try POC 01 yourself
+## Run the prefix-caching demo yourself
 
 ![The demo page: two friends, Sam and Priya, take turns on one shared prompt, and the page
 shows how much of each prompt the server remembered.](experiments/poc01_prefix_caching/images/web-demo.png)
@@ -71,7 +75,7 @@ cd python && python3 -m lab.bench --config ../configs/local/poc01_mock.json   # 
 ```
 
 The experiments A to F, their results and what they mean are in the
-[POC 01 write-up](experiments/poc01_prefix_caching/README.md), and
+[prefix-caching write-up](experiments/poc01_prefix_caching/README.md), and
 [how it runs](experiments/poc01_prefix_caching/how-it-runs.md) explains each step.
 
 **If something fails.** "Port already in use": stop whatever uses port 8765 or 8800.
@@ -89,3 +93,21 @@ cd python && python3 -m lab.bench --config ../configs/local/poc01_mock.json
 
 Each run writes `results/<run_id>/`. The code needs only the standard library
 (Python 3.9+), plus `pytest` for tests.
+
+## Roadmap
+
+Studies 02 to 05 are planned, not built. Each one needs reviewed, reproducible evidence
+before the next starts. The full design is in [IMPLEMENTATION_SPEC.md](IMPLEMENTATION_SPEC.md).
+
+| Study | What it builds | Compares | Runs on | Output |
+|---|---|---|---|---|
+| **02 Stateful agent orchestration** | A Python gateway and an asyncio orchestrator with bounded concurrency, retries and SQLite checkpoints, running the itinerary and budget agents | Sequential vs parallel steps; concurrency limits; injected tool failures with and without retry; resume after a stop; invalid model output | This Mac, small model | Workflow traces, including a replayable inference-only trace that feeds study 03 |
+| **03 Cache-aware routing** | A discrete-event simulator of a worker pool with finite per-worker caches, five routing policies and a cost-aware candidate | Round robin, least queued, session sticky, longest cached prefix and the cost-aware policy under skew, bursts, cache size and stale metadata, on held-out traces | Simulation on this Mac; an upstream NVIDIA Dynamo simulator comparison if it runs here | P95 TTFT, cache hit rate, recomputed tokens, and where waiting for a cache beats recomputing |
+| **04 Tenant cache isolation** | Server-assigned cache namespaces per tenant and session | Shared, per-tenant, per-session and cache-off policies; spoofed tenants and salts; same salt with different prefix, and the reverse | Mock and simulator; real enforcement only if the Metal backend honors `cache_salt`, which gets tested first | The cost of isolation in reused tokens and TTFT, and a threat model |
+| **05 End-to-end benchmarking and profiling** | A trace-replay benchmark harness with request IDs across layers | Prompt length, output length, concurrency, cache state, and routing plus isolation on the same traces | Local benchmark on this Mac; GPU profiling with Nsight needs NVIDIA hardware, which is not available yet | Benchmark matrix, metrics cross-checked against an external client, and where the bottleneck moves |
+
+Rules that apply to every study: synthetic data only; no invented results; unavailable
+metrics are reported as unavailable; anything that needs hardware this lab doesn't have
+is marked blocked instead of simulated and presented as a measurement. Every study also
+checks that outputs under caching match uncached outputs, because study 01 found that
+some do not.
