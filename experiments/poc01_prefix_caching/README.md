@@ -227,9 +227,12 @@ condition in E), no errors. TTFT in ms; median except E, which is the mean.
 | Second role, role first | 448 | 448 | 0 |
 | Reuse 0 / 25 / 50 / 75 / 100% | about 449 | 449 / 347 / 245 / 143 / 41 | |
 
-**Outputs differ on some cache hits.** 70 of 200 cache-hit requests in E (7 distinct
-prompts) produced different greedy text from the cold run; 0 of 200 misses did, and
-A-D matched. Each condition was self-consistent across repeats. In the two prompts
+**Outputs differ on some cache hits.** 70 of 200 cache-hit requests in E produced
+different greedy text from the cold run; 0 of 200 misses did, and A-D matched. The
+200 hits come from 20 prompt slots (a prompt position within one reuse case, 10
+repeats each). 7 of the 20 differed, and each of those 7 differed on all 10 repeats;
+the other 13 matched on all 10. Whether those 7 slots are 7 different prompt texts
+was not checked. Each condition was self-consistent across repeats. In the two prompts
 where the difference was reproduced with log-probabilities, the cold run had an
 exact tie for the top token and the cached run broke it differently (values within
 about 0.1). This points to small numeric differences between cached and fresh
