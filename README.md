@@ -106,6 +106,12 @@ before the next starts. The full design is in [IMPLEMENTATION_SPEC.md](IMPLEMENT
 | **04 Tenant cache isolation** | Server-assigned cache namespaces per tenant and session | Shared, per-tenant, per-session and cache-off policies; spoofed tenants and salts; same salt with different prefix, and the reverse | Mock and simulator; real enforcement only if the Metal backend honors `cache_salt`, which gets tested first | The cost of isolation in reused tokens and TTFT, and a threat model |
 | **05 End-to-end benchmarking and profiling** | A trace-replay benchmark harness with request IDs across layers | Prompt length, output length, concurrency, cache state, and routing plus isolation on the same traces | Local benchmark on this Mac; GPU profiling with Nsight needs NVIDIA hardware, which is not available yet | Benchmark matrix, metrics cross-checked against an external client, and where the bottleneck moves |
 
+**Where the compute benefit is measured.** Study 01 measures work avoided per request: prefill
+tokens reused and time to first token, one request at a time. It does not measure how much
+more load a server can carry, or GPU-level effects. Study 05 measures throughput and
+latency under concurrency on this Mac. Hardware-level compute (GPU time, memory bandwidth,
+roofline analysis) needs NVIDIA hardware and is marked blocked until that is available.
+
 Rules that apply to every study: synthetic data only; no invented results; unavailable
 metrics are reported as unavailable; anything that needs hardware this lab doesn't have
 is marked blocked instead of simulated and presented as a measurement. Every study also
